@@ -1,0 +1,86 @@
+### WioSX1262JP
+Arduino LoRa for Wio-SX1262 in Japan
+
+---
+
+**English** | [日本語](README.ja.md)
+
+Send and receive point-to-point LoRa packets with the Seeed Studio XIAO ESP32S3 + Wio-SX1262 kit. The library checks radio settings, senses the channel before each transmission and tracks airtime over a rolling hour.
+
+[Open the Wio-SX1262 LoRa Transmission Planner for Japan](https://erictakei.github.io/WioSX1262JP/) to check packet sizes, estimate wait times and generate an Arduino sketch.
+
+## Minimal sender and receiver
+
+Attach the supplied LoRa antennas to both kits and [install the library](#installation). **The sender transmits automatically.** The default TX power is 8 dBm. Check the [Giteki (技適) and operating conditions](docs/japan-giteki.md) before uploading. Start the receiver first.
+
+```arduino
+// Sender
+// Include the LoRa library.
+#include <WioSX1262JP.h>
+
+void setup() {
+  // Initialize the radio. Leave setup() if initialization fails.
+  if (!LoRaJP.begin()) return;
+  // Set the send interval to one minute (60,000 milliseconds).
+  LoRaJP.setSendIntervalMs(60 * 1000);
+}
+
+void loop() {
+  // Try to send "hello" after the startup wait, then once a minute.
+  LoRaJP.sendIfReady("hello");
+  // Wait 10 milliseconds before checking again.
+  delay(10);
+}
+```
+
+```arduino
+// Receiver
+// Include the LoRa library.
+#include <WioSX1262JP.h>
+
+void setup() {
+  // Start serial communication at 115200 baud.
+  Serial.begin(115200);
+  // Initialize the radio and print an error if it fails.
+  if (!LoRaJP.begin()) Serial.println("Radio init failed");
+}
+
+void loop() {
+  // Print each new message in Serial Monitor.
+  if (LoRaJP.receive()) Serial.println(LoRaJP.message());
+  // Wait 1 millisecond before checking for another message.
+  delay(1);
+}
+```
+
+Open Serial Monitor on the receiver at 115200 baud. Look for `hello` when the message arrives. These sketches use automatic station IDs and do not filter by Network ID.
+
+The default settings lose airtime history on power loss and clear saved airtime at initialization. See [how to keep airtime history across power loss](docs/getting-started.md#keep-airtime-history-across-power-loss).
+
+## Seeed Studio hardware
+
+| Hardware | Store | Official Wiki |
+| --- | --- | --- |
+| **XIAO ESP32S3 + Wio-SX1262 board-to-board (B2B) kit** supported by this library | [Buy the kit](https://www.seeedstudio.com/Wio-SX1262-with-XIAO-ESP32S3-p-5982.html) | [English](https://wiki.seeedstudio.com/wio_sx1262_with_xiao_esp32s3_kit/) · [Japanese](https://wiki.seeedstudio.com/ja/wio_sx1262_with_xiao_esp32s3_kit/) |
+| Wio-SX1262 module with IPEX — reference for custom board designs | [Module only](https://www.seeedstudio.com/Wio-SX1262-Wireless-Module-p-5981.html) | [Module overview](https://wiki.seeedstudio.com/wio_sx1262/) |
+
+Before transmitting, check the **Giteki (技適)** mark on your module against [Seeed’s certificate R 201-250230 (PDF)](https://files.seeedstudio.com/Seeed_Certificate/documents_certificate/113991436-TELEC.pdf) and review the [antenna and operating conditions](docs/japan-giteki.md). The certificate covers radio equipment. The library checks settings and cannot certify the assembled device.
+
+## Installation
+
+1. In Arduino IDE, install **esp32 by Espressif Systems 3.3.11** in Boards Manager and select **XIAO_ESP32S3**.
+2. Install **RadioLib 7.7.1** in Library Manager. WioSX1262JP checks both versions at compile time.
+3. [Download WioSX1262JP as a ZIP](https://github.com/erictakei/WioSX1262JP/archive/refs/heads/main.zip). Keep the archive intact.
+4. In Arduino IDE, choose **Sketch → Include Library → Add .ZIP Library…** and select the downloaded ZIP.
+
+Open **File → Examples → WioSX1262JP** to find the example sketches.
+
+## Learn more
+
+[Send and receive your first packet](docs/getting-started.md) covers choosing IDs for two boards, combining periodic and event-driven messages, and changing channels.
+
+[Payload limits and wait times](docs/getting-started.md#how-much-data-fits) · [Seeed’s guidance](docs/japan-giteki.md#what-seeed-support-explained) · [API reference](docs/api.md)
+
+## License
+
+WioSX1262JP is available under the [MIT License](LICENSE). External dependencies and linked documents retain their own licenses. The license grants no radio certification or endorsement by Seeed Studio.

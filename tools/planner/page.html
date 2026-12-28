@@ -1,0 +1,272 @@
+<!doctype html>
+<!-- Standalone planner shell. The build appends the firmware data and the scripts. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-ja="Wio-SX1262 日本向けLoRa送信プランナー">Wio-SX1262 LoRa Transmission Planner for Japan</title>
+<style>
+:root{--bg:#f4f5f3;--ink:#172d32;--muted:#53686c;--edge:#d4ddda;--green:#006c59;--soft:#e3f4ea;--blue:#4154ac;--amber:#944300;--warm:#fff0d9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102f35;color:#f9fffc}header div,main{max-width:1170px;margin:auto;padding:0 30px}
+header div,.row{display:flex;justify-content:space-between;align-items:center;gap:14px}header div{height:62px}
+header b{display:flex;align-items:center;gap:10px}header span,.over,dt,th{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+header span{color:#ace7d6}
+#build,#linkLabel,#badge,#timelineTable th,#timelineTable td::before{text-transform:none}
+#build{margin-left:auto}
+header a{display:inline-flex;align-items:center;min-height:36px;gap:6px;color:white;font-size:14px;font-weight:650;white-space:nowrap;text-decoration:none}
+header a:hover,header a:focus-visible{text-decoration:underline;text-underline-offset:4px}
+header a:focus-visible{outline:2px solid white;outline-offset:2px;border-radius:4px}
+#language{display:flex;padding:3px;gap:2px;background:#09252a;border:1px solid #507175;border-radius:9px}
+#language button{color:#d4ece7;background:transparent;white-space:nowrap;border:none;padding:5px 11px;border-radius:6px}
+#language button[aria-pressed=true]{background:#a3ead4;color:#103630}
+#language button:focus-visible{outline:2px solid white;outline-offset:1px}
+#language button[aria-pressed=false]:hover{background:#25474d;color:white}
+@media(max-width:535px){#build{display:none}#language{margin-left:auto}header div{gap:12px}#language button{padding:5px 8px}}
+@media(max-width:400px){header a{font-size:12px}header b{font-size:13px;gap:5px}header b svg{width:21px}#language button{font-size:12px;padding:6px}}
+:lang(ja) :is(h1,h2,p,summary,label,footer){line-break:strict;overflow-wrap:anywhere}
+:lang(ja) :is(.note,p,footer){line-height:1.7}
+:lang(ja) :is(dt,th){letter-spacing:0;font-family:inherit}
+:lang(ja) .tag{flex-shrink:0}
+main{padding-bottom:40px}h1,h2,p,dl{margin:0}h1{text-wrap:balance;font-size:clamp(21px,7vw,40px);letter-spacing:-.045em;line-height:1.2}
+h1 .model{display:block;font-size:clamp(16px,.6em,24px);letter-spacing:0;color:var(--green);margin-bottom:5px}
+h2{font-size:19px;letter-spacing:-.02em}p{color:var(--muted);margin-top:6px}small,.note{font-size:13px;color:var(--muted)}
+.intro{padding:28px 0 22px}.grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+.panel{border:1px solid var(--edge);border-radius:14px;background:white;padding:22px}
+section+section{margin-top:16px}.pair,.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;background:#fff;border:1px solid var(--edge);border-radius:7px;padding:6px 11px;font-weight:600;font-size:13px}
+button:hover,button:focus{border-color:var(--green);color:var(--green)}button:disabled{opacity:.5;cursor:default}
+label{display:block;font-size:13px;font-weight:600;margin-top:15px}input,select{margin-top:5px;width:100%;min-width:0;background:#fff;border:1px solid #afbfbd;border-radius:7px;padding:9px;font-size:15px}
+input{font:500 16px/1.5 ui-monospace,monospace}input:focus,select:focus{outline:2px solid var(--green)}
+details{margin-top:20px;border-top:1px solid var(--edge);padding-top:16px}summary{font-weight:650;cursor:pointer;font-size:14px}
+.over{color:var(--green)}.tag{background:var(--soft);padding:5px 9px;border-radius:6px;color:var(--green);font-size:12px;font-weight:650}
+.warn,.warn .over{color:var(--amber)}.tag.warn,#errors{background:var(--warm);color:var(--amber)}
+#title{font-size:clamp(22px,3vw,29px);letter-spacing:-.035em;line-height:1.25;margin:10px 0 6px}
+.stats{padding:19px 0 15px;grid-template-columns:repeat(3,1fr);gap:12px}
+dt,th{color:var(--muted)}dd{margin:5px 0 0;font-size:23px;font-weight:650;letter-spacing:-.04em}
+.track{background:#ebefed;position:relative;border-radius:4px;height:12px;margin:10px 0 6px}
+.fill{background:var(--green);border-radius:4px;height:100%}.fill.warn{background:#c46414}
+.meter .track .estimate{background:var(--blue)}
+.rule{margin:18px 0 12px;border-top:1px solid var(--edge)}.meter{font-size:14px}.meter strong{font-weight:650}
+.timing{display:flex;height:10px;margin:12px 0 6px;border-radius:3px;overflow:hidden}.timing i{background:#96c6ef}.timing b{background:var(--blue)}.timing span{background:#dce3ec;flex:1}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;margin:12px 0}.scroll{overflow:auto}
+td,th{padding:9px 5px;border-bottom:1px solid #e3e9e6;white-space:nowrap}th{letter-spacing:.015em}.pick{background:var(--soft);color:#075d50}.pick.warn{background:var(--warm);color:var(--amber)}
+td:last-child{white-space:normal;min-width:100px}pre{background:#102f35;color:#dbf4ec;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;font:13px/1.55 ui-monospace,monospace}
+a{color:var(--green)}footer{margin-top:18px;color:var(--muted);font-size:13px}#errors{margin:0 0 14px;padding:14px;border-radius:8px}
+#status{white-space:nowrap}#how{line-height:1.6}#how p{margin-top:10px}.tight{margin-top:12px}
+@media(max-width:870px){.grid{grid-template-columns:268px minmax(0,1fr);gap:12px}.panel{padding:15px}header div,main{padding-left:15px;padding-right:15px}.stats{grid-template-columns:1fr 1fr}dd{font-size:20px}}
+@media(max-width:360px){header b svg{display:none}header div{padding-inline:10px;gap:8px}}
+@media(max-width:720px){.grid{grid-template-columns:minmax(0,1fr)}.intro{padding:18px 0}header span{font-size:10px}.row{flex-wrap:wrap;gap:6px}.stats{gap:10px}.pair{gap:10px}.panel{padding:16px}#measurements{min-width:0}}
+@media(max-width:1100px){
+  table,tbody{display:block}thead{position:absolute;clip-path:inset(100%);height:1px;overflow:hidden}
+  tr{display:grid;grid-template-columns:1fr 1fr;padding:8px 10px;border-bottom:1px solid var(--edge)}
+  td{white-space:normal;border:none;padding:4px 0}td::before{display:block;content:attr(data-title);font:10px ui-monospace,monospace;color:var(--muted);text-transform:uppercase}
+}
+[hidden]{display:none!important}
+.entry fieldset{border:0;margin:0;padding:0;min-width:0}
+.entry legend{font-size:13px;font-weight:650;padding:0}
+.kinds{display:flex;gap:5px;background:#e4ebe9;padding:4px;border-radius:9px;margin-top:6px}
+.entry .kinds label{flex:1;cursor:pointer;text-align:center;border-radius:6px;margin:0;padding:7px 4px;font-size:14px}
+.kinds input{position:absolute;opacity:0;width:1px;height:1px}
+.kinds label:has(:checked){color:white;background:var(--green)}
+.kinds label:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+.entry details{margin-top:10px;padding-top:9px}.entry summary{font-size:12px}
+.field{display:grid;grid-template-columns:minmax(0,max-content) minmax(24px,1fr);align-items:center;min-width:0;margin-top:12px}
+.field>label,.entry .field>label{margin:0;font-size:13px;cursor:pointer}
+.field>input,.field>select{grid-column:1/-1;margin-top:3px;min-width:0}
+legend .field{margin:0}
+.filterChoice{display:flex;align-items:center;min-width:0}
+.info{display:grid;place-items:center;width:24px;height:24px;padding:0;background:none;border:0;border-radius:50%;color:var(--green)}
+.info::before{content:"i";border:1.5px solid;border-radius:50%;width:14px;height:14px;font:700 12px/14px Georgia,serif}
+.info:hover,.info:focus-visible,.info.active{color:var(--green);background:var(--soft)}
+.info:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.helpTip{position:fixed;z-index:10;width:min(320px,calc(100vw - 24px));padding:12px 14px;border-radius:10px;
+ background:#102f35;color:white;box-shadow:0 4px 16px #102f3533;font:400 14px/1.6 system-ui,sans-serif;
+ overflow:auto;overflow-wrap:anywhere;white-space:normal;text-align:left}
+.helpTip .delta:not(:empty){display:block;white-space:pre-line;margin-top:7px;color:#a3ead4;font-weight:600}
+#entries input:not([type=radio]),#entries select{font-size:15px;padding:8px}
+.pauseChoice{display:flex;gap:8px;align-items:center;cursor:pointer}
+#tenfoldPause{width:17px;height:17px;margin:0;accent-color:var(--green);flex-shrink:0}
+#limits{padding:10px 0;border-top:1px solid var(--edge);font-size:14px}
+#add{width:100%;color:var(--green)}#entries .over{color:var(--muted);font-size:12px}
+#trafficSummary .note:empty,.note:empty{display:none}
+#timelineResults>.panel+.panel{margin-top:14px}
+#measurements details.panel{margin-top:14px;padding:16px 20px}
+#measurements summary{font-size:15px}#measurements .inner{margin-top:12px}
+#trafficStatus{flex-shrink:0}#trafficSummary .row{flex-wrap:wrap}
+#errors{padding:18px;border-radius:12px;border:1px solid #e9bc83}
+#loadLabel{margin-top:12px}.flag{color:var(--amber)}
+.primary{background:var(--green);color:white}.primary:hover,.primary:focus{background:#004d40;color:white}
+.entry{border:1px solid var(--edge);background:#f6f9f8;padding:12px;border-radius:10px;margin-top:12px}
+.entry .over{font:650 14px/1.5 system-ui,sans-serif;text-transform:none;letter-spacing:0}
+.requestSummary{overflow-wrap:anywhere}.requestSummary:empty{display:none}
+.entry label{margin-top:7px;font-size:12px;min-width:0}.entry input{padding:5px 7px;font-size:14px}
+.entry .pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.remove{border:none;background:transparent;color:var(--muted);padding:0;font-weight:500}
+#events td:first-child,#events td:nth-child(5){font-weight:600}#events tr.warn{background:#fff8ed}
+#export pre{max-height:380px;overflow:auto}#preview{white-space:pre;overflow-wrap:normal}
+#filter{width:auto;padding:4px 8px;font-size:13px}
+#timelineHeading{font-size:clamp(22px,3vw,28px);line-height:1.25;margin-top:10px}
+#trafficSummary .stats{border-top:1px solid var(--edge);margin-top:16px}
+#trafficSummary dd{line-height:1.25}#timelineTable{margin-top:16px}.actions{display:flex;gap:6px;flex-wrap:wrap}
+</style>
+</head>
+<!-- GitHub mark from https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg
+MIT License
+
+Copyright (c) 2026 GitHub Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<body>
+<header><div><b><svg width="29" height="26" viewBox="0 0 30 26" aria-hidden="true"><path d="M1 13h5l3-7 4 15 4-19 4 15 3-4h5" fill="none" stroke="#83ebc6" stroke-width="2.4" stroke-linejoin="round"/></svg> WioSX1262JP</b>
+<a href="https://github.com/erictakei/WioSX1262JP/blob/main/README.md" data-href-ja="https://github.com/erictakei/WioSX1262JP/blob/main/README.ja.md" target="_blank" rel="noopener"
+   aria-label="WioSX1262JP README on GitHub (opens in a new tab)" data-aria-ja="WioSX1262JP の日本語 README を GitHub で新しいタブで開く">
+<svg aria-hidden="true" fill="currentColor" width="16" height="16" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>GitHub</a>
+<span id="build"></span>
+<section id="language" role="group" aria-label="Display language" data-aria-ja="表示言語">
+<button type="button" lang="ja" aria-pressed="false">日本語</button>
+<button type="button" lang="en" aria-pressed="true">English</button>
+</section></div></header>
+<main>
+<div class="intro"><h1><span class="model">Wio-SX1262</span> <span data-ja="日本向けLoRa送信プランナー">LoRa Transmission Planner for Japan</span></h1>
+<p data-ja="送るデータの種類とサイズを入力すると、送信時間の上限に収まるか、どの送信で待ち時間が発生するかを確認できます。">Enter what you plan to send to check airtime limits and see which packets may have to wait.</p></div>
+<div class="grid">
+<form id="controls" class="panel" autocomplete="off">
+<div class="row"><h2 data-ja="送信条件">Traffic</h2><button type="reset" data-ja="リセット">Reset</button></div>
+<template id="entryTemplate"><div class="entry">
+<div class="row"><span class="over"></span><button class="remove" type="button" data-ja="削除">Remove</button></div>
+<fieldset><legend><span class="field"><span data-help="kind" data-ja="データの種類">Data type</span></span></legend>
+<div class="kinds">
+<label><input type="radio" value="periodic"><span data-ja="定期">Periodic</span></label>
+<label><input type="radio" value="event"><span data-ja="突発">Event-driven</span></label>
+</div></fieldset>
+<div class="field"><label data-help="size" data-ja="データサイズ（バイト）">Data size (bytes)</label>
+<input class="size" type="text" autocomplete="off" required></div>
+<div class="regular">
+<div class="field"><label data-help="interval" data-ja="送信間隔（秒）">Send interval (seconds)</label>
+<input class="interval" type="text" inputmode="decimal"></div>
+<p class="note rate"></p></div>
+<div class="irregular" hidden>
+<div class="field"><label data-help="occurrence" data-ja="送信頻度">Frequency</label>
+<select class="occurrence">
+<option value="unknown" data-ja="不定期（回数未定）">Irregular (count unknown)</option>
+<option value="timed" data-ja="発生時刻と回数を指定">Specify time and count</option>
+</select></div></div>
+<details class="schedule"><summary data-ja="開始時刻・回数を指定">Start time and count</summary>
+<div class="field"><label data-help="start" data-ja="開始時刻（秒）">Start time (seconds)</label>
+<input class="start" type="text" inputmode="decimal"></div>
+<div class="field"><label data-help="count" data-ja="送信回数">Packet count</label>
+<input class="count" type="text" inputmode="numeric"></div>
+</details>
+<p class="note requestSummary"></p></div></template>
+<div id="entries"></div>
+<button id="add" type="button" class="tight" data-ja="＋ データを追加">+ Add data</button>
+<div class="field"><label class="pauseChoice" data-help="pause"><input id="tenfoldPause" type="checkbox"><span data-ja="毎回10倍休止する（任意）">Use a 10× pause after every send</span></label></div>
+<details id="radioSettings"><summary data-ja="無線設定・送信機の台数">Radio settings and device count</summary>
+<div class="field"><label data-help="profile" data-ja="無線プロファイル">Profiles</label>
+<select id="profile"><option value="" data-ja="4種類すべてを比較">Compare all four profiles</option></select></div>
+<div class="field"><label data-help="goal" data-ja="優先する条件">Prefer</label>
+<select id="goal"><option value="default" data-ja="標準の無線設定">Default radio settings</option><option value="air" data-ja="送信時間の短さ">Shortest airtime</option></select></div>
+<div class="field"><label data-help="frequency" data-ja="中心周波数 (kHz)">Center frequency (kHz)</label>
+<input id="frequency" type="number" placeholder="Compare centers" data-placeholder-ja="候補を比較"></div>
+<div class="pair">
+<div class="field"><label data-help="power" data-ja="送信出力 (dBm)">Power (dBm)</label>
+<input id="power" type="number" required></div>
+<div class="field"><label data-help="sf" data-ja="拡散率 (SF)">Spreading factor</label>
+<select id="sf"><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></div>
+</div>
+<div class="field"><label data-help="cr" data-ja="符号化率 (CR)">Coding rate</label>
+<select id="cr"><option value="5">4/5</option><option value="6">4/6</option><option value="7">4/7</option><option value="8">4/8</option></select></div>
+<div class="field"><label data-help="nodes" data-ja="送信機の台数（任意）">Your transmitting devices (optional)</label>
+<input id="nodes" type="number" min="1" placeholder="Unknown" data-placeholder-ja="未定"></div>
+</details>
+<details id="examples"><summary data-ja="入力例を読み込む">Load an example</summary>
+<div class="field"><label data-help="preset" data-ja="現在の入力を置き換えます">Replaces the current entries</label>
+<select id="preset">
+<option value="custom" disabled selected data-ja="例を選択">Select an example</option>
+<option value="periodic" data-ja="定期・固定長">Periodic · fixed size</option>
+<option value="mixed" data-ja="定期と突発を組み合わせる">Periodic and event-driven</option>
+<option value="alternating" data-ja="定期・可変長">Periodic · variable size</option>
+<option value="irregular" data-ja="突発・複数の時刻">Events at different times</option>
+<option value="burst" data-ja="突発・一括送信">Single batch</option>
+<option value="heavy" data-ja="1時間の上限に達する例">Hourly budget test</option>
+</select></div></details>
+<details id="how"><summary data-ja="試算結果の見方">How to read this plan</summary>
+<p data-ja="日本国内で Wio-SX1262 を使い、送信機から受信機へ LoRa の電波でデータを送る場合を想定しています。LoRaWAN の通信は試算対象外です。">This planner covers Wio-SX1262 radios in Japan sending LoRa packets from one device to another. LoRaWAN traffic is outside its scope.</p>
+<p id="timelineHelp" data-ja="起動時の待機を終え、送信履歴が空の時点を0とします。全パケットに同じ無線設定を使い、比較時は最大のパケットを基準に候補を選びます。既存の通信ではプロファイルを固定してください。">Time zero is after startup with an empty history. The timeline uses one link for the entire run. Comparing profiles ranks the largest packet. Lock the profile for an existing link.</p>
+<p data-ja="8/42 と入力すると8バイトと42バイトを交互に試算します。突発データは時刻ごとに追加できます。">Use 8/42 for alternating sizes of 8 and 42 bytes. Add one event entry per known time.</p>
+<p data-ja="送受信側の無線設定を合わせ、通信距離、出力、受信感度は現地で確認してください。">Match radio settings at both ends and check range, power and sensitivity in the field.</p></details>
+</form>
+<div id="measurements">
+<div id="errors" role="alert" hidden></div>
+<div id="timelineResults">
+<section class="panel" id="trafficSummary" aria-live="polite">
+<div class="row"><span class="over" id="linkLabel"></span><span class="tag" id="trafficStatus"></span></div>
+<h2 id="timelineHeading"></h2>
+<p id="nextAction"></p>
+<dl class="stats">
+<div><dt id="airLabel"></dt><dd id="air"></dd></div>
+<div><dt data-ja="合計送信時間">Total on air</dt><dd id="totalAir"></dd></div>
+<div><dt data-ja="最長待ち時間">Longest wait</dt><dd id="maxWait"></dd></div>
+</dl>
+<div id="limits"><strong id="payloadLimit"></strong><p class="note" id="limitHelp"></p></div>
+<div class="row meter"><strong id="peakLabel"></strong><b id="peak"></b></div>
+<div class="track"><div class="fill" id="peakBar"></div></div>
+<p class="note" id="peakHelp"></p>
+<div id="fleetPanel" hidden><div class="row meter" id="loadLabel"><strong data-ja="自分の送信機による推定占有率">Estimated traffic</strong><b id="load"></b></div>
+<div class="track"><div class="fill estimate" id="loadBar"></div></div>
+<p class="note" id="fleet"></p></div>
+<p class="note" id="timelineCaution"></p>
+<p class="note" id="previewLink"><a href="#export" data-ja="Arduino コードの確認・ダウンロード ↓">Preview or download Arduino code ↓</a></p>
+</section>
+<details id="timelineTable" class="panel"><summary data-ja="送信時刻と待ち時間の内訳">Packet timing and waits</summary>
+<div class="inner">
+<div class="row"><h2 data-ja="パケットごとの送信時刻">Packet timing</h2><div class="filterChoice"><select data-help="filter" id="filter" aria-label="Filter requests" data-aria-ja="送信要求の絞り込み">
+<option value="all" data-ja="すべての送信要求">All requests</option><option value="delays" data-ja="遅延のみ">Delayed only</option><option value="budget" data-ja="1時間の上限による待機のみ">Hourly waits only</option>
+</select></div></div>
+<p class="note" data-ja="起動時の待機後を0 msとします。試行開始から電波を出すまでに、無線の安定待ちとキャリアセンスを行います。同時刻の要求は入力順に処理します。">Times start after startup. Each try includes settling and sensing before TX. Equal times follow input order.</p>
+<p class="note" data-ja="要求時上限は、その時点で待たずに試せる最大バイト数の試算です。0は順番待ちや休止中、または残り時間が不足している場合です。送信サイズは変えずに待ちます。">Max at request estimates the bytes that could be tried without waiting. Zero means a queue, a pause or insufficient airtime. The replay waits and keeps each packet intact.</p>
+<div class="scroll"><table><thead><tr><th data-ja="要求 (ms)">Request (ms)</th><th data-ja="サイズ (B)">Size (B)</th><th data-ja="要求時上限 (B)">Max at request (B)</th><th data-ja="送信時間 (ms)">Air (ms)</th><th data-ja="試行開始 (ms)">Try at (ms)</th><th data-ja="待ち (ms)">Wait (ms)</th><th data-ja="理由">Reason</th></tr></thead><tbody id="events"></tbody></table></div>
+<div class="row"><small id="range"></small><div class="actions"><button id="prev" data-ja="前へ">Previous</button><button id="next" data-ja="次へ">Next</button></div></div>
+<p class="note" id="finish"></p></div></details>
+<section class="panel" id="export">
+<div class="row"><h2 data-ja="Arduino コード例">Arduino example</h2><div class="actions"><button id="copySketch" data-ja="コードをコピー">Copy code</button><button id="download" class="primary" data-ja=".ino をダウンロード">Download .ino</button></div></div>
+<p data-ja="起動ごとにサンプルデータを使い、指定した送信を一通り実行します。実際の待ち時間を確認し、送信に失敗したら停止します。">Replay requests once per boot with synthetic data. The sketch checks live waits and stops on a failed send.</p>
+<p class="note warn" data-ja="書き込むと実際に電波を発射します。この例では送信時間を NVS に保存します。履歴がない場合、送信開始まで1時間待つことがあります。事前に機器、アンテナ、キャリアセンス、送信タイミング、電波の発射特性を確認してください。">Flashing enables real TX. This example preserves airtime in NVS. Missing history can delay startup by an hour. Verify your kit, antenna, sensing, timing and emissions first.</p>
+<p class="note"><a href="https://github.com/erictakei/WioSX1262JP/blob/main/README.md#installation" data-href-ja="https://github.com/erictakei/WioSX1262JP/blob/main/README.ja.md#インストール" target="_blank" rel="noopener" data-ja="WioSX1262JP のインストール方法">How to install WioSX1262JP</a></p>
+<details><summary data-ja="TrafficPlan.ino をプレビュー">Preview TrafficPlan.ino</summary><pre id="preview" lang="en"></pre></details>
+<details><summary data-ja="この設定を AI スキルで使う">Use this plan with the AI skill</summary><p class="note"><span data-ja="requests.json として保存し、ライブラリのルートで ">Save as requests.json and run </span><code>node tools/planner/traffic.js &lt; requests.json</code><span data-ja=" を実行します。"> in the library checkout.</span></p><pre id="json"></pre></details>
+</section>
+<details class="panel" id="comparison"><summary data-ja="無線設定ごとの判定と計算の内訳">Radio settings and calculation details</summary>
+<p class="note" id="comparisonScope"></p>
+<div class="scroll"><table><thead><tr><th data-ja="中心周波数">Center</th><th data-ja="帯域幅">BW</th><th data-ja="検出時間">Sense</th><th data-ja="占有率">Traffic</th><th data-ja="最大長¹">Bytes¹</th><th data-ja="最短間隔²">Interval²</th><th data-ja="端末ごとの判定">Device check</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note" data-ja="¹ 設定チェック上の最大データ長です。² 同じデータを定期送信できる設定上の最短間隔です。この表は安定待ちとキャリアセンスを除きます。試行時刻は送信時刻の内訳で確認してください。">¹ Maximum application bytes accepted by the settings checker. ² Minimum interval between TX starts for repeated identical packets. Both exclude settling and sensing. See packet timing for modeled delays.</p>
+<p class="note" data-ja="* 受信機が標準設定の場合は、送信側に合わせて変更してください。どのプロファイルも実機での確認が必要です。">* Match the receiver to these settings if it uses the library defaults. Each profile requires hardware verification.</p>
+<div id="timings" class="inner">
+<div class="row"><h2 data-ja="送信機1台の所要時間">One device</h2><span id="slot" class="note"></span></div>
+<div class="timing" aria-hidden="true"><i id="senseBar"></i><b id="txBar"></b><span></span></div>
+<p class="note" id="breakdown"></p><p class="note" id="phases"></p></div>
+</details>
+<details id="reproduce" class="panel"><summary data-ja="ファームウェアで再確認する">Recheck in firmware</summary>
+<div class="row"><h2 data-ja="ファームウェアの設定を確認">Check in your firmware project</h2><button id="copy" type="button" data-ja="コマンドをコピー">Copy command</button></div>
+<p class="note" id="commandScope"></p><pre id="command"></pre>
+<p class="note" id="risk"></p></details>
+</div></div></div>
+<footer><span data-ja="表示は試算です。実際の送信のたびにライブラリが条件を確認します。使用前に">Planning estimates only. The library checks each live transmission. Verify the </span><a href="https://files.seeedstudio.com/Seeed_Certificate/documents_certificate/113991436-TELEC.pdf" data-ja="モジュールの技適証明書">module certificate</a><span data-ja="、アンテナ、搭載機器、キャリアセンスの検出範囲、電波の発射特性を確認してください。">, antenna, host, sensing coverage and emissions before use. See </span><a href="https://www.arib.or.jp/english/html/overview/doc/5-STD-T108v1_5-E1.pdf#page=72" data-ja="ARIB STD-T108 第2編">ARIB STD-T108 Part 2</a><span data-ja="と"> and the </span><a href="https://www.arib.or.jp/english/html/overview/doc/5-STD-T108v1_5-E1.pdf#page=109" data-ja="運用ガイドライン">operating guidelines</a><span data-ja="も参照してください。">.</span></footer>
+</main>

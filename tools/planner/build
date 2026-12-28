@@ -1,0 +1,21 @@
+#!/bin/sh
+# Emit a portable planner with local firmware data, or the data alone for tests.
+set -eu
+cd "$(dirname "$0")/../.."
+dir=tools/planner
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/catalog" "$tmp/data"; rmdir "$tmp"' EXIT
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Isrc src/Settings.cpp "$dir/catalog.cpp" -o "$tmp/catalog"
+"$tmp/catalog" > "$tmp/data"
+case "${1:-}" in
+  --data) cat "$tmp/data" ;;
+  "")
+    cat "$dir/page.html"
+    printf '\n<script>\nconst catalog = '
+    cat "$tmp/data"
+    printf ';\n'
+    cat "$dir/language.js" "$dir/plan.js" "$dir/timeline.js" "$dir/sketch.js" "$dir/scenario.js" "$dir/help.js" "$dir/timeline-view.js" "$dir/view.js"
+    printf '\n</script></body></html>\n'
+    ;;
+  *) echo 'Usage: tools/planner/build [--data]' >&2; exit 64 ;;
+esac
