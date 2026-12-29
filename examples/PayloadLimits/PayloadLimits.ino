@@ -1,45 +1,20 @@
-// Compare the configured and current W1 limits in Serial Monitor without sending.
+// See how many 8-byte readings fit in a message. No packets are sent.
 #include <WioSX1262JP.h>
-
-bool ready = false;
-
 void setup() {
   Serial.begin(115200);
-  // Preserve any saved usage from a previous sketch. With no saved history,
-  // the current limit can stay zero for an hour. The configured limit is immediate.
+  // Keep saved airtime. Without a record the first wait can be an hour.
   LoRaJP.setAirtimePersistence(true);
-  // Optional for a sender. Wait at least 10 times the charged duration after TX.
-  // LoRaJP.setTenfoldPause(true);
-  ready = LoRaJP.begin();
-  if (!ready) Serial.println("Radio initialization failed");
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  if (!ready) { delay(100); return; }
-
-  // Both counts exclude the 5 bytes added by W1. Keep errors signed.
-  const int32_t configured = LoRaJP.maxPayloadBytes();
-  const int32_t now = WioSX1262JP::Radio::maxPayloadBytesNow();
-  if (configured < 0 || now < 0) {
-    Serial.print("Query error = ");
-    Serial.println(configured < 0 ? configured : now);
-    ready = false;
-    return;
+  delay(1000);
+  int maximum = LoRaJP.maxPayloadBytes();
+  int available = WioSX1262JP::Radio::maxPayloadBytesNow();
+  if (maximum < 0 || available < 0) {
+    Serial.println("Radio unavailable");
+  } else {
+    Serial.printf("Maximum: %d bytes. Available now: %d bytes.\n", maximum, available);
+    Serial.printf("Whole readings that fit now: %d\n", available / 8);
   }
-
-  Serial.print("Configured bytes = ");
-  Serial.println(configured);
-  Serial.print("Bytes with no known wait = ");
-  Serial.println(now);
-  const int32_t recordBytes = 8;
-  if (now < recordBytes) {
-    // A negative timing result is an error. Zero means try again now.
-    Serial.print("Recheck one record in ms (negative = error) = ");
-    Serial.println(LoRaJP.timeUntilSendMs(recordBytes));
-  }
-  // Keep complete records. A zero during startup means wait and check again.
-  // Only send() can sense the channel and try a real transmission.
-  Serial.print("Whole 8-byte records that fit now = ");
-  Serial.println(now / recordBytes);
-  delay(1000);  // Refresh the display once a second.
 }

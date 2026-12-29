@@ -56,7 +56,11 @@ When all entries have known timing and the preview fits, use **Download .ino** o
 
 The downloaded `TrafficPlan.ino` **transmits when flashed**. Use the [pinned Arduino environment](../README.md) and verify the kit and antenna first. The example uses a stored automatic station ID, synthetic zero-filled bytes and one cursor per input line. It starts once after the first live wait clears and replays once per boot. It explicitly enables airtime persistence to preserve saved usage. Missing history can require an hour before time zero. See [recovery behavior](radio.md#time-and-storage).
 
-The sketch uses `periodMs = 0` and keeps timing in application code. It asks `Radio::timeUntilSendMs(bytes)` before sampling and calls `Radio::send` with the actual length. A busy channel, stale sample, rejection or radio error stops the replay. Inspect `attempted` before handling uncertain results. For a real event source, capture data when the event occurs and queue it in your application. For fresh telemetry, sample just before sending. Changing the encoded length calls for a new timing check. No replay establishes delivery, certification or live RF conditions.
+Each row in `streams` has a start time and interval in milliseconds. The sketch compares each request with elapsed time from `esp_timer_get_time()`. Reports at 0, 10 and 20 seconds keep those target times even if an event occurs at 10.05 seconds. Radio waits can delay actual transmissions.
+
+For ongoing reports, [SimpleSender](../examples/SimpleSender/SimpleSender.ino) and [PeriodicSensor](../examples/PeriodicSensor/PeriodicSensor.ino) pause for 60 seconds after each attempt. Processing time adds to that interval. To keep listening and measure the interval from the start of each attempt, use the `millis()` timer in [SendReceive](../examples/SendReceive/SendReceive.ino). Recheck the encoded size and radio settings for your application.
+
+The generated replay uses `periodMs = 0` and keeps timing in application code. It asks `Radio::timeUntilSendMs(bytes)` before sampling and calls `Radio::send` with the actual length. A busy channel, stale sample, rejection or radio error stops the replay. Inspect `attempted` before handling uncertain results. For a real event source, capture data when the event occurs and queue it in your application. For fresh telemetry, sample just before sending. Changing the encoded length calls for a new timing check. No replay establishes delivery, certification or live RF conditions.
 
 ## Use the same plan from a terminal or AI skill
 

@@ -11,7 +11,7 @@ constexpr uint32_t second = 1000000;
 static void defaultMode() {
   assert(!Settings{}.persistAirtime);
   assert(LoRaJP.send("uninitialized").state == TxState::fault);
-  assert(LoRaJP.begin() && !LoRaJP.sendIfReady("no timer"));
+  assert(LoRaJP.begin() && !fake::writes);
   assert(!LoRaJP.saveAirtime() && Radio::saveAirtime() == AirtimeSave::disabled);
   assert(LoRaJP.send("").state == TxState::rejected);
   fake::us += detail::coldGuardUs - 1;
@@ -36,45 +36,12 @@ static void defaultMode() {
   assert(next.state == TxState::sent && fake::writes == 3);
   assert(next.airtime.remainingUs == left - alarm.report.reservedUs);
   assert(!fake::reservations && fake::saves == 1);
-  assert(LoRaJP.setSendIntervalMs(60000));
   assert(LoRaJP.send("pause").state == TxState::wait);
   assert(LoRaJP.begin() && LoRaJP.send("pause").state == TxState::wait);
   fake::us = detail::hourUs;
   const auto full = LoRaJP.send("status");
   assert(full.state == TxState::sent && full.airtime.historyComplete);
   assert(full.airtime.remainingUs == next.airtime.remainingUs - next.report.reservedUs);
-}
-
-static void timer() {
-  assert(LoRaJP.begin());
-  fake::us += detail::coldGuardUs;
-  const auto inits = fake::inits;
-  assert(!LoRaJP.sendIfReady("disabled"));
-  assert(!LoRaJP.setSendIntervalMs(-1));
-  assert(!LoRaJP.setSendIntervalMs(INT64_MAX));
-  assert(!LoRaJP.setSendIntervalMs(uint64_t(UINT32_MAX) + 5000));
-  assert(LoRaJP.setSendIntervalMs(60000) && LoRaJP.sendIfReady("first"));
-  fake::us += 5 * second;
-  fake::now += 5000;
-  assert(LoRaJP.send("urgent").state == TxState::sent);
-  assert(LoRaJP.setSendIntervalMs(10000));
-  assert(!LoRaJP.sendIfReady("early"));
-  fake::us += 5 * second;
-  fake::now += 5000;
-  assert(LoRaJP.sendIfReady("changed"));
-  fake::us += 40 * second;
-  fake::now += 40000;
-  assert(LoRaJP.sendIfReady("late"));
-  fake::us += second;
-  fake::now += 1000;
-  assert(!LoRaJP.sendIfReady("no catch-up"));
-  assert(!LoRaJP.setSendIntervalMs(0));
-  fake::us += 60 * second;
-  fake::now += 60000;
-  assert(!LoRaJP.sendIfReady("disarmed"));
-  assert(LoRaJP.send("event").state == TxState::sent);
-  assert(fake::inits == inits && fake::writes == 5 && !fake::reservations);
-  assert(LoRaJP.begin() && !LoRaJP.sendIfReady("no timer"));
 }
 
 static void recovered() {
@@ -112,6 +79,6 @@ static void recovered() {
 int main(int argc, char **argv) {
   fake::expected.periodMs = 0;
   if (argc == 1) defaultMode();
-  else if (!strcmp(argv[1], "timer")) timer();
-  else recovered();
+  else if (!strcmp(argv[1], "recovered")) recovered();
+  else assert(false);
 }

@@ -114,7 +114,7 @@ class Bench {
   uint32_t sinceMs_ = 0;
 };
 
-// Text messages and scheduling for the shared Arduino LoRaJP object.
+// Text messages for the shared Arduino LoRaJP object.
 class SimpleRadio {
  public:
   // Set both IDs before begin to join a project. Omit both for automatic ID.
@@ -140,7 +140,7 @@ class SimpleRadio {
   // after TX. Off by default. Required pauses and hourly checks always apply.
   void setTenfoldPause(bool enabled) { tenfoldPause_ = enabled; }
 
-  // Begin once for sending and receiving. The optional timer starts disabled.
+  // Begin once for sending and receiving.
   bool begin();
   // Maximum application bytes with these settings, or a negative error.
   // Ignore temporary waits. Use timeUntilSendMs(n) for a particular message.
@@ -149,22 +149,12 @@ class SimpleRadio {
   // Exclude the text terminator and W1 header. Keep the result signed.
   // Positive = milliseconds to recheck, zero = try now, negative = error.
   int32_t timeUntilSendMs(size_t messageBytes) const;
-  // One request now, independent of the periodic timer. No queue or retries.
+  // One synchronous request now. No queue or retries.
   TxResult send(const char *text);
-
-  // After begin(), set the interval in milliseconds for sendIfReady() only.
-  // The first attempt is eligible immediately. Invalid intervals disarm it.
-  bool setSendIntervalMs(int64_t intervalMs);
 
   // With persistence enabled, save live airtime before switching power off.
   // True means committed or already current. No user-supplied usage value.
   bool saveAirtime();
-
-  // Call from loop(). "Ready" means it is time to try sending this text.
-  // While waiting, return false immediately without queuing the message.
-  // An attempt waits for the radio checks and any transmission to finish.
-  // Return true only after local TX completes and listening resumes.
-  bool sendIfReady(const char *text);
 
   // Read senderId() and message() only when receive() returns true.
   bool receive();
@@ -177,8 +167,7 @@ class SimpleRadio {
   bool tenfoldPause_ = false;
   int32_t frequencyKHz_ = detail::frequencyKHz;
   Frame frame_;
-  uint32_t lastMs_ = 0, intervalMs_ = 0;
-  bool attempted_ = false, persistAirtime_ = detail::persistAirtime;
+  bool persistAirtime_ = detail::persistAirtime;
   int32_t nvsSeconds_ = detail::nvsWriteIntervalSec;
   // Missing and oversized fields must fail validation before narrowing.
   uint64_t network_ = UINT64_MAX, device_ = UINT64_MAX;

@@ -22,7 +22,7 @@ static void recover(uint32_t used) {
 int main(int argc, char **) {
   assert(!LoRaJP.saveAirtime() && Radio::saveAirtime() == AirtimeSave::unavailable);
   LoRaJP.setAirtimePersistence(true);
-  assert(LoRaJP.begin() && LoRaJP.setSendIntervalMs(60000));
+  assert(LoRaJP.begin());
   assert(!LoRaJP.saveAirtime() && Radio::saveAirtime() == AirtimeSave::incomplete);
   assert(!fake::reservations);
   fake::us += detail::hourUs;
@@ -32,7 +32,7 @@ int main(int argc, char **) {
     assert(covered && Radio::saveAirtime() == AirtimeSave::busy);
     assert(!LoRaJP.saveAirtime() && fake::air == covered);
   };
-  assert(LoRaJP.sendIfReady("hello"));
+  assert(LoRaJP.send("hello").state == TxState::sent);
   const auto first = checkPacket(Settings{}, 5).reservedUs;
   assert(fake::reservations == 1 && uint32_t(fake::air) == second);
   fake::us += 5 * second;
@@ -54,7 +54,7 @@ int main(int argc, char **) {
   assert(Radio::saveAirtime() == AirtimeSave::unchanged && LoRaJP.saveAirtime());
   assert(fake::reservations == 2 && fake::writes == 2);
   recover(charged);
-  assert(!LoRaJP.sendIfReady("timer unchanged"));
+  assert(LoRaJP.timeUntilSendMs(5) > 0);
   assert(LoRaJP.send("pause").state == TxState::wait);
   fake::us += second;
   fake::rssi = 160;

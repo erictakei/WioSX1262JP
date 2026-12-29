@@ -1,39 +1,21 @@
-// Select the same channel on both kits using Serial Monitor. Listen only.
+// Listen for text. Type 1 or 2 in Serial Monitor to switch to channel 37 or 38.
 #include <WioSX1262JP.h>
-
-bool listening = false;
-
-void printChannel() {
-  Serial.print("CH");
-  Serial.print(LoRaJP.getChannel());
-  Serial.print(" at ");
-  Serial.print(LoRaJP.getFrequencyKHz());
-  Serial.println(" kHz");
-}
+bool listening;
 
 void setup() {
   Serial.begin(115200);
-  // Choose a starting channel before begin(). No radio access until begin().
-  listening = LoRaJP.setChannel(37) && LoRaJP.begin();
-  if (!listening) {
-    Serial.println("Radio init failed");
-    return;
-  }
-  printChannel();
-  Serial.println("Type 1 for CH37 or 2 for CH38. Change the other peer too.");
+  listening = LoRaJP.begin();
+  if (!listening) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
+  delay(1);
   if (!listening) return;
   if (LoRaJP.receive()) Serial.println(LoRaJP.message());
-  const int key = Serial.read();
-  if (key != '1' && key != '2') return;
-
-  // This retunes only this radio. It sends no command to the other kit.
-  if (!LoRaJP.setChannel(key == '1' ? 37 : 38)) {
-    Serial.println("Channel change failed");
-    if (LoRaJP.getFrequencyKHz() < 0) listening = false;
-    return;
-  }
-  printChannel();
+  int key = Serial.read();
+  if (key == '1') listening = LoRaJP.setChannel(37);
+  else if (key == '2') listening = LoRaJP.setChannel(38);
+  else return;
+  if (listening) Serial.printf("Listening on CH%d at %d kHz\n", LoRaJP.getChannel(), LoRaJP.getFrequencyKHz());
+  else Serial.println("Channel change failed. Restart the board.");
 }

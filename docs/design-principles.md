@@ -33,3 +33,11 @@ The one-minute interval belongs to health reporting. The alert deserves its own 
 10. **Challenge assumptions from the user's perspective.** Follow complete sketches through realistic workloads. Include two events seconds apart after a quiet hour, a periodic report interrupted by an alarm, a backlog of mixed-size packets and a reboot during transmission. Check for unnecessary denials as well as unsafe sends. Before settling a public API, include an Arduino user review. Record what a person predicted from the sketch, what actually happened and which design decision changed. Keep AI feedback and automated checks separate.
 
 11. **Treat documentation and examples as part of the product.** Start with the smallest working sender and receiver. Explain each parameter's meaning and units, the first attempt, what happens when the channel is busy and what success confirms. Show optional scheduling separately so readers can recognize which timing choices belong to the sketch.
+
+## Review examples as a first-time Arduino user
+
+Read just the sketch first. Without opening the API reference, can you tell what to connect, what the other board runs and what you will see in Serial Monitor? Explain unfamiliar pin names and describe the data that travels over the air.
+
+Trace one reading from startup to reception. For each number, explain what it counts, its unit and why the example chose it. Show how a real input becomes bytes. For each wait, say why it happens, what the sketch skips and when it tries again. Distinguish a radio requirement from a delay chosen by the sketch.
+
+Check the prediction against a normal run, a busy channel and a failed initialization. Can the reader tell whether a sensor was sampled, a message was sent or the receiver confirmed delivery? Start the sketch with a short description of the flow. Put a comment above a step only if the reason or unit is hard to infer. Keep setup and loop easy to scan. Aim for 20 lines in introductory sketches and move detailed recovery steps to the guide.

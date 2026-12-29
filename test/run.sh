@@ -29,6 +29,12 @@ build_native -DARDUINO_XIAO_ESP32S3 -DCONFIG_IDF_TARGET_ESP32S3 test/examples.cp
 "$tmp/tx" duplex
 "$tmp/tx" first-busy
 "$tmp/tx" mixed
+build_native -DARDUINO_XIAO_ESP32S3 -DCONFIG_IDF_TARGET_ESP32S3 -I"$consumer/src" \
+  test/utility_examples.cpp src/Bench.cpp src/SimpleRadio.cpp src/Receiver.cpp src/Settings.cpp -o "$tmp/tx"
+"$tmp/tx"
+"$tmp/tx" channel
+"$tmp/tx" listener
+echo "Simulation, channel selection and receive-only examples passed."
 build_native -DARDUINO_XIAO_ESP32S3 -DCONFIG_IDF_TARGET_ESP32S3 test/channel.cpp src/SimpleRadio.cpp src/Receiver.cpp src/Settings.cpp -o "$tmp/tx"
 for scenario in simple grid faults raw; do
   "$tmp/tx" "$scenario"
@@ -42,9 +48,8 @@ echo "Configured and live payload limits, tenfold pause and recovery checks pass
 build_native -DARDUINO_XIAO_ESP32S3 -DCONFIG_IDF_TARGET_ESP32S3 test/mixed.cpp src/SimpleRadio.cpp src/Receiver.cpp src/Settings.cpp -o "$tmp/tx"
 "$tmp/tx"
 "$tmp/tx" recovered
-"$tmp/tx" timer
 build_native -DARDUINO_XIAO_ESP32S3 -DCONFIG_IDF_TARGET_ESP32S3 test/report_timing.cpp src/SimpleRadio.cpp src/Receiver.cpp src/Settings.cpp -o "$tmp/tx"
-for scenario in eager tick weather door blocked; do
+for scenario in periodic init-failure tick weather door blocked; do
   "$tmp/tx" "$scenario"
 done
 echo "Report timing, sample freshness and captured alarms passed."

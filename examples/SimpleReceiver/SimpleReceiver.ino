@@ -1,23 +1,19 @@
-// Print the sender ID and received text without sending a reply.
+// Read text from SimpleSender. Expect "4D20001  hello" in Serial Monitor at 115200 baud.
 #include <WioSX1262JP.h>
 
 void setup() {
   Serial.begin(115200);
-  // Choose one Network ID for your project. Use it on both boards.
-  LoRaJP.setNetworkId(1234);
-  // Choose a different Device ID for each board in that project.
-  LoRaJP.setDeviceId(2);
-
-  if (!LoRaJP.begin()) Serial.println("Radio init failed");
+  LoRaJP.setNetworkId(1234);  // Same network as the sender.
+  LoRaJP.setDeviceId(2);      // Each board needs its own ID.
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // Check for a new text message from this network. No reply is sent.
+  // Read the text only when a new message arrives from our network.
   if (LoRaJP.receive()) {
-    // Print the sender's Network ID and Device ID as one hexadecimal number.
-    Serial.print(LoRaJP.senderId(), HEX);
+    Serial.print(LoRaJP.senderId(), HEX);  // Network and device IDs combined in hexadecimal.
     Serial.print("  ");
     Serial.println(LoRaJP.message());
   }
-  delay(1);
+  delay(1);  // Check again in one millisecond.
 }

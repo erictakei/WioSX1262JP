@@ -1,7 +1,6 @@
 // Arduino text helpers. Radio::send owns every channel check and transmission.
 #include "WioSX1262JP.h"
 #include "detail/Channel.h"
-#include <Arduino.h>
 #include <string.h>
 
 WioSX1262JP::SimpleRadio LoRaJP;
@@ -43,12 +42,10 @@ int32_t SimpleRadio::getChannel() const {
 bool SimpleRadio::begin() {
   started_ = ready_ = false;
   frame_ = {};
-  intervalMs_ = 0;
-  attempted_ = false;
   if (!frequencyKHz_) return false;
   Settings settings;
   settings.frequencyKHz = frequencyKHz_;
-  // The timer belongs to the sketch. It must never delay a separate alarm.
+  // The sketch schedules each request. Reports and events share live radio limits.
   settings.periodMs = 0;
   settings.nvsWriteIntervalSec = nvsSeconds_;
   settings.persistAirtime = persistAirtime_;
@@ -72,26 +69,6 @@ TxResult SimpleRadio::send(const char *text) {
   const auto result = Radio::send(text);
   if (result.state == TxState::fault) ready_ = false;
   return result;
-}
-
-bool SimpleRadio::setSendIntervalMs(int64_t intervalMs) {
-  // Keep the last attempt when changing the interval. Repeated calls cannot
-  // create extra first attempts. Invalid input turns the timer off.
-  intervalMs_ = ready_ && intervalMs > 0 && intervalMs <= INT32_MAX
-      ? uint32_t(intervalMs) : 0;
-  return intervalMs_ != 0;
-}
-
-bool SimpleRadio::sendIfReady(const char *text) {
-  if (!ready_ || !intervalMs_) return false;
-  if (attempted_ && uint32_t(millis() - lastMs_) < intervalMs_) return false;
-  const auto tx = send(text);
-  if (tx.state == TxState::wait) return false;  // No sensing or TX yet.
-
-  // One slot per attempt, including busy. Skip missed slots after a slow loop.
-  lastMs_ = millis();
-  attempted_ = true;
-  return tx.state == TxState::sent;
 }
 
 bool SimpleRadio::saveAirtime() {

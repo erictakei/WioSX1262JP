@@ -13,47 +13,51 @@ Seeed StudioのXIAO ESP32S3とWio-SX1262を使って、機器同士でメッセ�
 
 [インストール](#インストール)を済ませ、2台とも付属のLoRaアンテナを接続してください。**送信側は自動で電波を出します。** 送信出力の既定値は8 dBmです。書き込む前に[技適と運用条件](docs/japan-giteki.ja.md)を確認し、受信側から起動してください。
 
+2台とも**Network ID**は`1234`にそろえ、**Device ID**は送信側を`5`、受信側を`2`にします。
+
 ```arduino
-// 送信側
-// LoRa通信に使うライブラリを読み込みます。
+// 送信側。起動時の待機が終わったら「hello」を送り、以降は1分ごとに送ります。
 #include <WioSX1262JP.h>
+using WioSX1262JP::TxState;
 
 void setup() {
-  // 無線機を初期化し、失敗したらsetup()を終了します。
-  if (!LoRaJP.begin()) return;
-  // 送信間隔を1分（60,000ミリ秒）に設定します。
-  LoRaJP.setSendIntervalMs(60 * 1000);
+  Serial.begin(115200);
+  // Network IDは受信側と同じ値にし、Device IDは基板ごとに変えます。
+  LoRaJP.setNetworkId(1234);
+  LoRaJP.setDeviceId(5);
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // 初回は起動時の待機後、以降は1分ごとに「hello」の送信を試みます。
-  LoRaJP.sendIfReady("hello");
-  // 次の送信チェックまで10ミリ秒待ちます。
-  delay(10);
+  TxState result = LoRaJP.send("hello").state;
+  if (result == TxState::sent) Serial.println("Sent");
+  if (result == TxState::busy) Serial.println("Channel busy");
+  // 起動待ちの間は0.1秒ごとに確認し、送信を試みたら1分待ちます。
+  if (result == TxState::wait) delay(100);
+  else delay(60000);
 }
 ```
 
 ```arduino
-// 受信側
-// LoRa通信に使うライブラリを読み込みます。
+// 受信側。届いたメッセージをシリアルモニターに表示します（115200 bps）。
 #include <WioSX1262JP.h>
 
 void setup() {
-  // シリアル通信を115200 baudで開始します。
   Serial.begin(115200);
-  // 無線機を初期化し、失敗したらエラーを表示します。
-  if (!LoRaJP.begin()) Serial.println("Radio init failed");
+  LoRaJP.setNetworkId(1234);
+  LoRaJP.setDeviceId(2);
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // メッセージが届いたらシリアルモニターに表示します。
   if (LoRaJP.receive()) Serial.println(LoRaJP.message());
-  // 次の受信チェックまで1ミリ秒待ちます。
   delay(1);
 }
 ```
 
-受信側のシリアルモニターを115200 baudに合わせると、送信側から届いた`hello`を確認できます。この例ではIDを自動で割り当て、Network IDで受信を絞り込みません。
+電源を入れると、前回の送信後に必要な休止時間を確保するため、通常は約4秒待ってから送信します。受信側のシリアルモニターに`hello`が表示されたら成功です。
+
+[PeriodicSensor](examples/PeriodicSensor/PeriodicSensor.ino)は、入力ピン`A0`につないだアナログセンサーの値を送る例です。測定値が古くならないよう、[送信できる時刻を確認してから測定します](docs/getting-started.ja.md#センサーのイベントと定期送信を組み合わせる)。
 
 既定の設定では電源を切ると送信履歴が失われます。以前に保存した送信時間も、既定の設定で初期化すると消えます。[電源断に備えて履歴を保存する方法](docs/getting-started.ja.md#電源断に備えた送信時間の保存)をご確認ください。
 
@@ -73,7 +77,7 @@ void loop() {
 3. [WioSX1262JPのZIPをダウンロード](https://github.com/erictakei/WioSX1262JP/archive/refs/heads/main.zip)します。ZIPは展開せずに使います。
 4. Arduino IDEの「スケッチ」→「ライブラリをインクルード」→「.ZIP形式のライブラリをインストール」から、ダウンロードしたZIPを選びます。
 
-「ファイル」→「スケッチ例」→「WioSX1262JP」からサンプルを開けます。
+「ファイル」→「スケッチ例」→「WioSX1262JP」からサンプルを開けます。[目的別のサンプル一覧](docs/getting-started.ja.md#目的に合うスケッチを選ぶ)で、何を試せるか確認できます。
 
 ## 詳しい使い方
 

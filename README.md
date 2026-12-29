@@ -13,47 +13,51 @@ Send and receive point-to-point LoRa packets with the Seeed Studio XIAO ESP32S3 
 
 Attach the supplied LoRa antennas to both kits and [install the library](#installation). **The sender transmits automatically.** The default TX power is 8 dBm. Check the [Giteki (技適) and operating conditions](docs/japan-giteki.md) before uploading. Start the receiver first.
 
+Set **Network ID** to `1234` on both boards. Use a different **Device ID** for each board, `5` for the sender and `2` for the receiver.
+
 ```arduino
-// Sender
-// Include the LoRa library.
+// Sender. Send "hello" once after startup, then once a minute.
 #include <WioSX1262JP.h>
+using WioSX1262JP::TxState;
 
 void setup() {
-  // Initialize the radio. Leave setup() if initialization fails.
-  if (!LoRaJP.begin()) return;
-  // Set the send interval to one minute (60,000 milliseconds).
-  LoRaJP.setSendIntervalMs(60 * 1000);
+  Serial.begin(115200);
+  // Match the receiver's Network ID. Give each board its own Device ID.
+  LoRaJP.setNetworkId(1234);
+  LoRaJP.setDeviceId(5);
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // Try to send "hello" after the startup wait, then once a minute.
-  LoRaJP.sendIfReady("hello");
-  // Wait 10 milliseconds before checking again.
-  delay(10);
+  TxState result = LoRaJP.send("hello").state;
+  if (result == TxState::sent) Serial.println("Sent");
+  if (result == TxState::busy) Serial.println("Channel busy");
+  // Check again in 0.1 seconds during startup. After each attempt, wait a minute.
+  if (result == TxState::wait) delay(100);
+  else delay(60000);
 }
 ```
 
 ```arduino
-// Receiver
-// Include the LoRa library.
+// Receiver. Show each new message in Serial Monitor at 115200 baud.
 #include <WioSX1262JP.h>
 
 void setup() {
-  // Start serial communication at 115200 baud.
   Serial.begin(115200);
-  // Initialize the radio and print an error if it fails.
-  if (!LoRaJP.begin()) Serial.println("Radio init failed");
+  LoRaJP.setNetworkId(1234);
+  LoRaJP.setDeviceId(2);
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // Print each new message in Serial Monitor.
   if (LoRaJP.receive()) Serial.println(LoRaJP.message());
-  // Wait 1 millisecond before checking for another message.
   delay(1);
 }
 ```
 
-Open Serial Monitor on the receiver at 115200 baud. Look for `hello` when the message arrives. These sketches use automatic station IDs and do not filter by Network ID.
+Look for `hello` in Serial Monitor on the receiver at 115200 baud. On a cold start, the sender normally waits about four seconds to allow for a required pause after any previous transmission.
+
+[PeriodicSensor](examples/PeriodicSensor/PeriodicSensor.ino) sends the reading from an analog sensor connected to input pin `A0`. It [checks the radio wait before sampling](docs/getting-started.md#sensor-events-and-mixed-traffic) to keep the reading fresh.
 
 The default settings lose airtime history on power loss and clear saved airtime at initialization. See [how to keep airtime history across power loss](docs/getting-started.md#keep-airtime-history-across-power-loss).
 
@@ -73,7 +77,7 @@ Before transmitting, check the **Giteki (技適)** mark on your module against [
 3. [Download WioSX1262JP as a ZIP](https://github.com/erictakei/WioSX1262JP/archive/refs/heads/main.zip). Keep the archive intact.
 4. In Arduino IDE, choose **Sketch → Include Library → Add .ZIP Library…** and select the downloaded ZIP.
 
-Open **File → Examples → WioSX1262JP** to find the example sketches.
+Open **File → Examples → WioSX1262JP**. [Choose a sketch by what you want to try](docs/getting-started.md#choose-an-example).
 
 ## Learn more
 

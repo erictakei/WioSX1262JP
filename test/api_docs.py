@@ -28,25 +28,46 @@ assert "Giteki (技適)" in readme and "113991436-TELEC.pdf" in readme
 for name in ("api", "getting-started"):
     assert f"(docs/{name}.md)" in readme
 
+# Keep the sketches readable with just the IDE open.
+def check_layout(source):
+    assert source.startswith("// ")
+    assert not re.search(r"^[^/\n]*\S[ \t]+//", source, re.M)
+    assert not re.search(r"^\s+using\b", source, re.M)
+
+
+for sketch in Path("examples").glob("*/*.ino"):
+    if sketch.stem == "SimpleReceiver":
+        continue  # Preserve the existing reference sketch.
+    source = sketch.read_text()
+    check_layout(source)
+    if sketch.stem in ("SimpleSender", "PeriodicSensor"):
+        assert len(source.splitlines()) <= 20, sketch
+        assert not re.search(r"\b(const|constexpr|auto|snprintf)\b", source), sketch
+
+
 # Each quick example is a complete sketch. Stub only the Arduino core for syntax checks.
 
 def quick_examples(text):
     top, _ = text.split("## Seeed Studio", 1)
     sender, receiver = re.findall(r"```arduino\n(.*?)```", top, re.S)
-    assert 'LoRaJP.sendIfReady("hello")' in sender
+    assert 'LoRaJP.send("hello")' in sender and "TxState::wait" in sender
+    assert "delay(60000);" in sender and "delay(100);" in sender
     assert "LoRaJP.receive()" in receiver and "LoRaJP.message()" in receiver
-    # Explain each operation on the line above it in both languages.
-    for sketch in (sender, receiver):
-        lines = sketch.splitlines()
-        for i, line in enumerate(lines):
-            code = line.split("//", 1)[0].strip()
-            if code.startswith("#include") or code.endswith(";"):
-                assert i and lines[i - 1].strip().startswith("// ") and "//" not in line, line
+    # Both sketches are intended to be pasted directly into an empty IDE window.
+    for sketch, device in ((sender, 5), (receiver, 2)):
+        # Both IDs must take effect at initialization on each board.
+        setup = re.sub(r"//.*", "", sketch).split("void setup()", 1)[1].split("void loop()", 1)[0]
+        before_begin, _ = setup.split("LoRaJP.begin()", 1)
+        assert "LoRaJP.setNetworkId(1234);" in before_begin
+        assert f"LoRaJP.setDeviceId({device});" in before_begin
+        check_layout(sketch)
+        assert len(sketch.splitlines()) <= 20
     return sender, receiver
 
 
 core = """struct Monitor { void begin(int); void println(const char*); };
 extern Monitor Serial;
+unsigned long millis();
 void delay(int);
 """
 for code in quick_examples(readme):
@@ -86,6 +107,11 @@ for path in map(Path, ("README.md", "docs/getting-started.md", "docs/japan-gitek
             assert re.sub(r"//.*", "", left) == re.sub(r"//.*", "", right)
     else:
         assert re.findall(r"```.*?```", en, re.S) == re.findall(r"```.*?```", ja, re.S)
+    if path.name == "getting-started.md":
+        # Help readers find every installed example and tell which ones transmit.
+        for text in (en, ja):
+            for sketch in Path("examples").glob("*/*.ino"):
+                assert f"| [{sketch.stem}](../{sketch}) | " in text, sketch
     for source, text in ((path, en), (localized, ja)):
         for href in re.findall(r"\]\(([^)]+)\)", text):
             if href.startswith("https://"):

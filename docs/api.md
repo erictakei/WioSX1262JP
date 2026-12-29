@@ -16,13 +16,11 @@ The same [`<WioSX1262JP.h>`](../src/WioSX1262JP.h) header provides the `LoRaJP` 
 | `LoRaJP.setNvsWriteIntervalSec(seconds)` | Advanced setting. Minimum time since a write before lowering an old peak, default 300 seconds. An increase always takes priority. Zero disables persistence even with the switch on. Negative values fail validation. |
 | `LoRaJP.setChannel(38)` | [Choose a channel](#manual-channel-selection) before or after initialization. Returns `true` on success. |
 | `LoRaJP.getChannel()` and `LoRaJP.getFrequencyKHz()` | Read the channel number and center frequency in kHz as signed integers. |
-| `LoRaJP.begin()` | Initialize sending and receiving, with the optional timer off. Returns `true` on success. |
+| `LoRaJP.begin()` | Initialize sending and receiving. The sketch schedules its own requests. Returns `true` on success. |
 | `LoRaJP.setTenfoldPause(enabled)` | Set before `begin()`. Default `false`. [Extend the post-TX pause](#optional-tenfold-pause) for all messages. |
 | `LoRaJP.maxPayloadBytes()` | [Configured application byte limit](#payload-limits) after initialization, or a negative error. |
 | `LoRaJP.timeUntilSendMs(messageBytes)` | [Check when to try a direct send](#check-the-wait-before-sending). Returns signed milliseconds or a negative error code. |
-| `LoRaJP.send("alarm")` | Request one synchronous transmission. Returns `TxResult`. The optional timer never delays this request. |
-| `LoRaJP.setSendIntervalMs(60 * 1000)` | After `begin()`, set the timer for `sendIfReady()` in milliseconds. Returns `true` for a valid interval on a ready radio. |
-| `LoRaJP.sendIfReady("hello")` | Poll the timer in `loop()`. Returns `true` only on completed local transmission and return to listening. |
+| `LoRaJP.send("alarm")` | Request one synchronous transmission. Returns [`TxResult`](#send-a-w1-packet). No automatic retries. |
 | `LoRaJP.saveAirtime()` | With persistence enabled, [save the rolling usage](#save-before-power-off) now. Returns `true` if saved or already current. |
 | `LoRaJP.receive()` | Poll once. Returns `true` for a valid W1 message without embedded zero bytes. |
 | `LoRaJP.senderId()` and `LoRaJP.message()` | After a successful receive, read the 32-bit ID and NUL-terminated text. Copy the text before the next poll or initialization. |
@@ -37,7 +35,7 @@ The default is CH37 at 923200 kHz. Use the same channel, bandwidth and modulatio
 - After startup, `true` means the radio is listening on the requested channel. Selecting the same channel leaves reception undisturbed. Invalid input returns `false` and preserves the active channel. A driver fault suspends operation. Check the signed getters for a negative [error code](radio.md#faults) and reinitialize after resolving the cause.
 - The getters report the pending selection before startup and the active profile after success. The value represents a configured center frequency. A sketch that calls `begin()` again keeps its last successful selection. Set the channel each boot to override CH37. The library never writes the channel to flash.
 
-Use the [ChannelSelect sketch](../examples/ChannelSelect/ChannelSelect.ino) for an interactive example. Poll for pending data before retuning. A switch can discard an unread packet. It keeps the IDs, network filter, optional sketch timer, required pause, radio period and [rolling airtime history](radio.md#time-and-storage). A later send checks the new channel for activity.
+Use the [ChannelSelect sketch](../examples/ChannelSelect/ChannelSelect.ino) for an interactive example. Poll for pending data before retuning. A switch can discard an unread packet. It keeps the IDs, network filter, required pause, radio period and [rolling airtime history](radio.md#time-and-storage). A later send checks the new channel for activity.
 
 **Full API.** Set `Settings::frequencyKHz` for `Radio::begin`. After initialization, `int16_t Radio::setChannel(int64_t channel)` returns zero on success, `-30005` for an invalid combination or another negative code on failure. `Radio::getChannel()` and `Radio::getFrequencyKHz()` require an active duplex session. Both return `int32_t`. The raw listener stays on its fixed profile.
 
@@ -52,7 +50,7 @@ Use the [PayloadLimits sketch](../examples/PayloadLimits/PayloadLimits.ino) to c
 | `LoRaJP.maxPayloadBytes()` or `Radio::maxPayloadBytes()` | Largest size accepted by `checkPacket` for the active settings, including an explicit radio period. | Never returned for a valid session. |
 | `Radio::maxPayloadBytesNow()` | Largest size with no known wait in one snapshot of this radio’s schedule and rolling history. | All valid lengths must wait. |
 
-A negative result is an [error](radio.md#faults). Check it before converting to `size_t`. Query the same shared radio through `WioSX1262JP::Radio` after `LoRaJP.begin()`. A radio-level `periodMs=1000` reduces the standard maximum from 245 to 42 bytes, or to 35 with the optional pause. The sketch timer `setSendIntervalMs()` leaves both queries unchanged.
+A negative result is an [error](radio.md#faults). Check it before converting to `size_t`. Query the same shared radio through `WioSX1262JP::Radio` after `LoRaJP.begin()`. A radio-level `periodMs=1000` reduces the standard maximum from 245 to 42 bytes, or to 35 with the optional pause. The interval in a sketch does not affect either query.
 
 For a fixed PHY payload of 25 bytes, send exactly 20 application bytes. The live result is 20 or 0 in normal operation. For variable sizes, a live result of 10 can accommodate one whole 8-byte record. Keep the next record intact. A known-size message can use `timeUntilSendMs(n)` directly.
 
@@ -69,7 +67,9 @@ On a charged attempt, the radio waits for the longer of `requiredPauseUs` and te
 After a successful `begin()`, pass the number of application **bytes** you intend to send. For text, exclude the terminating zero. The library adds the five W1 bytes. For example, `"hello"` takes five application bytes.
 
 ```arduino
+// Subtract the text terminator. Only the five letters go into the message.
 const size_t messageBytes = sizeof("hello") - 1;
+// Positive = milliseconds to wait, zero = try now, negative = error.
 const int32_t waitMs = LoRaJP.timeUntilSendMs(messageBytes);
 ```
 
@@ -79,21 +79,20 @@ const int32_t waitMs = LoRaJP.timeUntilSendMs(messageBytes);
 | Zero | No known timing restriction blocks this length. Call `send()` and check its [result](#send-a-w1-packet). |
 | Negative | Keep the value signed. Never pass it to `delay()`. Check the session and [error code](radio.md#faults). For `-30005`, use `checkPacket` with the active settings and length. |
 
-`int32_t Radio::timeUntilSendMs(size_t messageBytes)` provides the same query for binary and text senders. Both forms use the active radio profile and rolling history. They include any radio-level `Settings::periodMs` and ignore the optional `sendIfReady()` timer. A cold boot in RAM + RTC mode can leave earlier usage unknown. See [history coverage](#send-a-w1-packet).
+`int32_t Radio::timeUntilSendMs(size_t messageBytes)` provides the same query for binary and text senders. Both forms use the active radio profile and rolling history. They include any radio-level `Settings::periodMs`. Neither knows when your sketch wants to sample next. A cold boot in RAM + RTC mode can leave earlier usage unknown. See [history coverage](#send-a-w1-packet).
 
 The query returns immediately without sensing the channel, reserving airtime, writing flash or scheduling a transmission. Another packet or a change in length can change the answer. To avoid sampling during a known wait, check the delay before starting a measurement. The real send checks the final bytes and senses the channel when timing allows.
 
-### Optional report timer
+### Periodic reports and events
 
-The [mixed example](../examples/MixedTraffic/MixedTraffic.ino) uses `sendIfReady("status")` for reports and `send("alarm")` for alerts. Both use one radio and one rolling budget. `receive()` works with or without the timer. For binary packets and a sketch-managed schedule, set `settings.periodMs = 0` before `Radio::begin(settings)`.
+Call `LoRaJP.send(text)` for either trigger. The sketch decides when a report is due. `LoRaJP.begin()` sets the radio period to zero. For a sketch-managed schedule with binary packets, set `settings.periodMs = 0` before `Radio::begin(settings)`.
 
-- Check `begin()` first. Then set one interval of 1–2,147,483,647 ms. An invalid value disables the timer and returns `false`. A new `begin()` also disables the timer. Changing the interval preserves the time of the last scheduled attempt.
-- Call `sendIfReady()` in `loop()`. With no timer or while waiting it returns `false`. There is no background transmission or queue. The first call can try immediately, subject to the startup, airtime, pause and sensing rules.
-- C++ evaluates arguments on every call. In `sendIfReady(readSensorText())`, the reader runs even when the timer is off or the next report is a minute away. Pass cached text or handle new readings in the sketch.
-- Each eligible call uses the text supplied on that call. A radio `wait` leaves the slot pending. Other outcomes, including `busy` and `budget`, start the interval from completion. A slow loop skips missed slots. An explicit `send()` leaves the timer untouched.
-- The timer sets the sketch's cadence. To check whether a repeated packet will fit over an hour, run `checkPacket` with a positive `periodMs`. The shared radio checks each actual request against [live history](radio.md#time-and-storage).
+- [SimpleSender](../examples/SimpleSender/SimpleSender.ino) checks again after 100 ms on `wait`. After an attempt, `delay(60000)` pauses the sketch for one minute, even if the channel was busy.
+- [PeriodicSensor](../examples/PeriodicSensor/PeriodicSensor.ino) calls `timeUntilSendMs(5)` before measuring. It takes one fresh reading when the result is zero. Only `send()` checks the channel. The sketch waits a minute after each attempt.
+- [MixedTraffic](../examples/MixedTraffic/MixedTraffic.ino) sends an alert independently of the report clock. Both messages use the same radio, mandatory pauses and [airtime history](radio.md#time-and-storage).
+- Use [the planner](planner.md#generate-an-arduino-sketch) or `checkPacket` with a positive `periodMs` to estimate repeat costs. The generated sketch schedules a finite replay. A positive period in `Radio::begin` also enforces minimum spacing for all packets but never triggers a send.
 
-Initialize once per boot and call from one loop. A radio fault stops the helper until reinitialized. Use [SendReceive](../examples/SendReceive/SendReceive.ino) for detailed results and [`Radio::poll`](#receive-a-packet) for arbitrary binary packets.
+Initialize once per boot and call from one loop. A radio fault stops the helper until reinitialized. [SendReceive](../examples/SendReceive/SendReceive.ino) uses `millis()` to listen for text between transmissions. Use [`Radio::poll`](#receive-a-packet) for binary packets and receive diagnostics.
 
 ## Choose the correct byte count
 
@@ -129,14 +128,15 @@ The following native C++17 example checks a proposed packet offline. It lists ha
 
 int main() {
   using namespace WioSX1262JP;
-  Settings s{};
-  const auto r = checkPacket(s, 9);
+  Settings settings;
+  // Check nine application bytes. The library adds the five-byte header.
+  const Report report = checkPacket(settings, 9);
   for (unsigned i = 0; i < static_cast<unsigned>(Issue::count); ++i) {
-    const auto issue = static_cast<Issue>(i);
-    if (r.has(issue)) std::printf("%s - %s\n", code(issue), message(issue));
+    const Issue issue = static_cast<Issue>(i);
+    if (report.has(issue)) std::printf("%s - %s\n", code(issue), message(issue));
   }
-  if (r.has(Level::error) || r.has(Level::unsupported)) return 1;
-  std::printf("Reserved %lu us\n", static_cast<unsigned long>(r.reservedUs));
+  if (report.has(Level::error) || report.has(Level::unsupported)) return 1;
+  std::printf("Reserved %lu us\n", static_cast<unsigned long>(report.reservedUs));
   return 0;
 }
 ```
@@ -199,7 +199,7 @@ With persistence enabled and a valid upper bound, a cold start requires at least
 Enable `LoRaJP.setAirtimePersistence(true)` before `begin()` on every boot. Stop requesting transmissions and call the following from the normal sketch loop while the board still has power.
 
 ```arduino
-// Call this once when the application requests shutdown.
+// Call once after the last send. If saving fails, keep power on and check the error.
 bool readyToPowerOff() {
   return LoRaJP.saveAirtime();
 }

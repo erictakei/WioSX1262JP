@@ -32,11 +32,10 @@ static void simple() {
   assert(LoRaJP.timeUntilSendMs(5) > 0 && !fake::samples);
 
   fake::us = detail::coldGuardUs;
-  assert(LoRaJP.setSendIntervalMs(60000));
   fake::duringTx = [] {
     assert(!LoRaJP.setChannel(38) && Radio::getChannel() < 0);
   };
-  assert(LoRaJP.sendIfReady("hello"));
+  assert(LoRaJP.send("hello").state == TxState::sent);
   fake::duringTx = nullptr;
   const auto wait = LoRaJP.timeUntilSendMs(5);
   assert(wait == 50 && LoRaJP.setChannel(38));
@@ -56,13 +55,11 @@ static void simple() {
   fake::irq = true;
   assert(!LoRaJP.receive());
   fake::us += uint64_t(wait) * 1000;
-  assert(!LoRaJP.sendIfReady("early"));
+  assert(LoRaJP.timeUntilSendMs(5) == 0 && fake::writes == 1);
   fake::rssi = 160;
   assert(LoRaJP.send("alarm").state == TxState::busy && fake::writes == 1);
   fake::rssi = 200;
-  fake::now = 60000;
-  fake::us += detail::minuteUs;
-  assert(LoRaJP.sendIfReady("scheduled") && fake::writes == 2);
+  assert(LoRaJP.send("scheduled").state == TxState::sent && fake::writes == 2);
   fake::expected.frequencyKHz = 923400;
   assert(LoRaJP.begin() && LoRaJP.getChannel() == 38);
 }
@@ -108,7 +105,7 @@ static void faults() {
     assert(!LoRaJP.setChannel(38));
     assert(LoRaJP.getChannel() == -77 && LoRaJP.getFrequencyKHz() == -77);
     assert(fake::gate == LOW && !LoRaJP.setChannel(37));
-    assert(!LoRaJP.setSendIntervalMs(60000));
+    assert(LoRaJP.timeUntilSendMs(5) < 0);
     assert(LoRaJP.send("alarm").state == TxState::fault && !fake::writes);
     fake::fail = 0;
   }

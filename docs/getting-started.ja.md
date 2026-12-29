@@ -4,7 +4,7 @@
 
 付属のLoRaアンテナを接続したキットを2組用意します。**送信側は自動で電波を出します。** 書き込む前に[日本国内の運用条件](#日本国内の運用条件)と[起動時の動作](radio.md#time-and-storage)を確認し、先に[受信側](#受信側)を起動してください。
 
-Arduino IDEの「ファイル」→「スケッチ例」→「WioSX1262JP」から、送信用と受信用のスケッチをそれぞれ開きます。シリアルモニターの通信速度は115200 baudに合わせてください。
+Arduino IDEの「ファイル」→「スケッチ例」→「WioSX1262JP」から、送信用と受信用のスケッチをそれぞれ開きます。シリアルモニターの通信速度は115200 baudに合わせてください。[目的別のサンプル一覧](#目的に合うスケッチを選ぶ)もあります。
 
 ## プロジェクトのIDを決める
 
@@ -21,11 +21,9 @@ Network IDとDevice IDの値は自分で決められます。通信する基板�
 
 ## 送信側
 
-[SimpleSender.ino](../examples/SimpleSender/SimpleSender.ino)を開き、`"hello"`を送りたい文字列に変えます。
+[SimpleSender.ino](../examples/SimpleSender/SimpleSender.ino)を開き、`"hello"`を送りたい文字列に変えます。送信側も受信側も、`setup()`で`LoRaJP.begin()`を1回呼びます。
 
-送信側も受信側も、初期化には`LoRaJP.begin()`を1回呼びます。定期送信する場合は、初期化後に`LoRaJP.setSendIntervalMs(60 * 1000)`で間隔を指定します。単位はミリ秒です。ここでは1分を`60 * 1000`（60秒 × 1,000 = 60,000 ms）と書いています。
-
-`loop()`で`sendIfReady()`を呼び続けると、初回は1分を待たず、起動時の待機が終わり次第、送信を試みます。送信できた場合もチャネルが使用中だった場合も、次の試行まで1分待ちます。
+`LoRaJP.send("hello").state`で送信結果が分かります。起動直後に`wait`が返ったら、まだ送信できません。100ミリ秒後にもう一度確認します。チャネルが使用中なら`Channel busy`と表示し、その回は見送ります。
 
 | 起動時に残っている履歴 | 最初にチャネルを確認できる時点（送信時間に余裕がある場合） |
 | --- | --- |
@@ -37,95 +35,80 @@ Network IDとDevice IDの値は自分で決められます。通信する基板�
 RTCに履歴が一部残っていれば、残りの休止時間を引き継ぎます。既定の設定で1時間の上限を管理できるのは、履歴が残っている範囲だけです。使用中に電源が切れる可能性がある場合は、起動するたびに初期化の前に[NVSからの復旧を有効にする](#電源断に備えた送信時間の保存)か、電源断前の送信時間をアプリ側で管理してください。
 
 ```arduino
-// Try to send hello as soon as allowed, then once a minute.
+// Attach the LoRa antenna. Send "hello" to SimpleReceiver once a minute.
 #include <WioSX1262JP.h>
+using WioSX1262JP::TxState;
 
 void setup() {
   Serial.begin(115200);
-  // Choose one Network ID for your project. Use it on both boards.
+  // Match the receiver's Network ID. Give each board its own Device ID.
   LoRaJP.setNetworkId(1234);
-  // Choose a different Device ID for each board in that project.
   LoRaJP.setDeviceId(1);
-
-  // RAM + RTC loses history on power loss. For NVS recovery enable this
-  // before begin(). Missing history then requires one quiet hour.
-  // LoRaJP.setAirtimePersistence(true);
-  if (!LoRaJP.begin()) {
-    Serial.println("Radio init failed");
-    return;
-  }
-
-  // 60 seconds in milliseconds. The first attempt skips this interval.
-  // After each attempt, even a busy channel, wait a minute before trying again.
-  if (!LoRaJP.setSendIntervalMs(60 * 1000)) Serial.println("Invalid interval");
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // Call sendIfReady() every time loop() runs. "Ready" means it is time to try.
-  // While the timer is running, it returns false immediately and queues nothing.
-  // When ready, it checks the channel and sends this text only if allowed.
-  // A true result confirms local transmission. Delivery is unconfirmed.
-  if (LoRaJP.sendIfReady("hello")) Serial.println("TxDone");
-  delay(10);  // Pause 10 ms between checks. The send interval is set above.
+  TxState result = LoRaJP.send("hello").state;
+  if (result == TxState::sent) Serial.println("Sent");
+  if (result == TxState::busy) Serial.println("Channel busy");
+  // Check again in 0.1 seconds during startup. After each attempt, wait a minute.
+  if (result == TxState::wait) delay(100);
+  else delay(60000);
 }
 ```
 
-`delay(10)`の10 msは、次に送信できるかどうかを確認するまでの待ち時間です。送信を試みるときはチャネルの確認が終わるまで、実際に送信するときは送信が終わるまで関数内で待ちます。[Arduino用の簡易API](api.md#simple-arduino-sketches)を使う場合は`loop()`を繰り返し実行してください。休止時間や合計送信時間の制限は常に適用されます。`TxDone`で確認できるのは自局での送信完了までです。
+冒頭の`using`は、送信結果の名前を`TxState::sent`のように短く書くための宣言です。送信側の`Sent`は電波を送り終えたという意味で、届いたかどうかは受信側の`hello`で確認してください。送信を試みた後は`delay(60000)`で1分間（60,000ミリ秒）待ちます。この例で表示を省いたエラーは、[送信結果の一覧](#パケットを送る)をご覧ください。
 
 ## センサーのイベントと定期送信を組み合わせる
 
-センサーが反応したときだけ送るなら、`setup()`で`LoRaJP.begin()`を呼び、必要なときに`LoRaJP.send("alarm")`を呼びます。
+[PeriodicSensor.ino](../examples/PeriodicSensor/PeriodicSensor.ino)では、センサーの出力を送信側のアナログ入力ピン`A0`につないでください。送るのは、`analogRead(A0)`で読み取った値です。たとえば219なら、先頭にゼロを付けて`00219`と送ります。5桁にそろえると、測定前でもメッセージの長さが5バイトだと分かります。
 
-定期送信も行う場合は、送信間隔を設定して`loop()`で`sendIfReady("status")`を呼びます。次の定期送信を待たずに警報を送っても、定期送信のタイマーは変わりません。[MixedTraffic.ino](../examples/MixedTraffic/MixedTraffic.ino)は、1台で両方を使う例です。
+測定値が古くならないよう、先に`timeUntilSendMs(5)`で待ち時間を調べます。引数の`5`はバイト数で、戻り値の単位はミリ秒です。`3000`なら3秒待って再確認し、`0`ならその場で測定します。
 
-ライブラリは送信要求のたびに、今回のパケット長、前回の送信後に必要な休止時間、直近1時間にあと何秒送れるかを確認します。定期送信と警報の送信時間は合算します。
+負の値はエラーコードです。たとえば、`-30002`は無線機を使えない状態を表します。測定は見送り、1分後にもう一度確認します。初期化に失敗したときは、接続を確認して基板を再起動してください。
 
-送信結果は`tx.state`で確認できます。チャネルが使用中だった場合や合計送信時間の上限に達した場合は、後で再試行するかどうかをスケッチ側で決めます。
+`value.c_str()`で、5桁の数字を`send()`に渡せる文字列に変換します。チャネルの空きを確認するのは、送信直前の`send()`です。混雑で送れなかったときも1分待ち、次回は改めて測定します。
+
+[MixedTraffic.ino](../examples/MixedTraffic/MixedTraffic.ino)では、毎分の状態送信とは別に、シリアルモニターから`!`を受け取ると警報を優先します。警報を送っても、次の定期送信の予定は変わりません。どちらも`send()`を使い、直近1時間の送信時間は合算します。
 
 ## 受信側
 
-[SimpleReceiver.ino](../examples/SimpleReceiver/SimpleReceiver.ino)を開きます。受信すると、シリアルモニターには送信元のStation ID全体が16進数で表示され、その後にメッセージが続きます。上の設定なら`4D20001  hello`です。受信側は返信しません。
+[SimpleReceiver.ino](../examples/SimpleReceiver/SimpleReceiver.ino)を開きます。受信すると、シリアルモニターには送信元のStation ID全体が16進数で表示され、その後にメッセージが続きます。SimpleSenderのDevice IDは`1`なので、`4D20001  hello`と表示されます。READMEの送信例ではDevice IDが`5`なので、`4D20005  hello`です。受信側は返信しません。
 
 ```arduino
-// Print the sender ID and received text without sending a reply.
+// Read text from SimpleSender. Expect "4D20001  hello" in Serial Monitor at 115200 baud.
 #include <WioSX1262JP.h>
 
 void setup() {
   Serial.begin(115200);
-  // Choose one Network ID for your project. Use it on both boards.
-  LoRaJP.setNetworkId(1234);
-  // Choose a different Device ID for each board in that project.
-  LoRaJP.setDeviceId(2);
-
-  if (!LoRaJP.begin()) Serial.println("Radio init failed");
+  LoRaJP.setNetworkId(1234);  // Same network as the sender.
+  LoRaJP.setDeviceId(2);      // Each board needs its own ID.
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // Check for a new text message from this network. No reply is sent.
+  // Read the text only when a new message arrives from our network.
   if (LoRaJP.receive()) {
-    // Print the sender's Network ID and Device ID as one hexadecimal number.
-    Serial.print(LoRaJP.senderId(), HEX);
+    Serial.print(LoRaJP.senderId(), HEX);  // Network and device IDs combined in hexadecimal.
     Serial.print("  ");
     Serial.println(LoRaJP.message());
   }
-  delay(1);
+  delay(1);  // Check again in one millisecond.
 }
 ```
 
-[5バイトのW1ヘッダー](radio.md#peer-compatibility)には、形式を示す1バイトと32ビットのStation IDが入ります。Network IDが1234（`0x04D2`）、Device IDが1（`0x0001`）なら`0x04D20001`です。バイナリデータ、自動ID、診断については[SendReceive.ino](../examples/SendReceive/SendReceive.ino)と[詳細API](api.md#station-ids)をご覧ください。
+[5バイトのW1ヘッダー](radio.md#peer-compatibility)には、形式を示す1バイトと32ビットのStation IDが入ります。Network IDが1234（`0x04D2`）、Device IDが1（`0x0001`）なら`0x04D20001`です。バイナリデータ、自動ID、診断については[詳細API](api.md#station-ids)をご覧ください。
 
 ## チャネルを選ぶ
 
-両方のキットとも既定のチャネルはCH37（923.2 MHz）です。変更するには、送信側と受信側の両方でID設定を残し、その後の`begin()`呼び出しを次のコードに置き換えてください。
+既定はCH37（923.2 MHz）です。変更するには送受信の両方で、`LoRaJP.begin()`を呼ぶ直前に次の行を追加します。
 
 ```arduino
-// CH38 is 923.4 MHz. The default sensing and bandwidth allow CH24–38.
-if (!LoRaJP.setChannel(38) || !LoRaJP.begin()) {
-  Serial.println("Check the channel and radio");
+// Choose the same channel on both boards. CH38 is 923.4 MHz.
+if (!LoRaJP.setChannel(38)) {
+  Serial.println("Invalid channel");
   return;
 }
-Serial.println(LoRaJP.getChannel());       // 38
-Serial.println(LoRaJP.getFrequencyKHz());  // 923400
 ```
 
 起動後の変更には[`LoRaJP.setChannel(38)`](api.md#manual-channel-selection)だけを呼び、結果を確認します。呼び出した基板だけが周波数を変更して受信を再開するので、相手側も同じチャネルに合わせてください。Network IDやチャネルの混雑に応じた自動切り替えはありません。
@@ -150,18 +133,23 @@ WioSX1262JPは、Seeed Studioが示した条件とARIBで定める時間・チ�
 
 ソフトウェアのチェックだけでは完成品の適合性を判断できません。[実機での確認項目](japan-giteki.ja.md#b2b接続と実機での確認項目)もご覧ください。
 
-## その他のスケッチ例
+## 目的に合うスケッチを選ぶ
 
-| スケッチ | 動作 |
-| --- | --- |
-| [PayloadLimits](../examples/PayloadLimits/PayloadLimits.ino) | 送信できる最大バイト数と、8バイトのレコードが何件入るかを確認します。保存済みの使用量は保持します。履歴がないと、今送れる量が1時間ゼロのままになる場合があります。送信はしません。 |
-| [ChannelSelect](../examples/ChannelSelect/ChannelSelect.ino) | 受信中にシリアルモニターからCH37とCH38を切り替えます。送信はしません。 |
-| [MixedTraffic](../examples/MixedTraffic/MixedTraffic.ino) | 毎分の状態送信と、次の定期送信を待たずにセンサーの警報を送る処理を組み合わせます。 |
-| [SendReceive](../examples/SendReceive/SendReceive.ino) | 1分ごとに`hello`を自動送信し、その合間に受信します。チャネル、残りの送信時間、無線エラーを表示します。 |
-| [CheckSettings](../examples/CheckSettings/CheckSettings.ino) | 5秒ごとに既定の8 dBmと上限を超える14 dBmを比較します。無線機には設定を書き込みません。 |
-| [Bench](../examples/Bench/Bench.ino) | 30秒ごとに手元でテキストのフレームを作り、送信時間を試算します。 |
-| [SensorLoopback](../examples/SensorLoopback/SensorLoopback.ino) | 6バイトのバイナリデータに変換し、設定を確認してからメモリ上で23.5 °Cと3810 mVに戻します。 |
-| [ReceiveOnly](../examples/ReceiveOnly/ReceiveOnly.ino) | 生のパケットを受信し、長さと取得できた信号の測定値を表示します。データ本体の記録やACKの送信はしません。 |
+送信を試すときは、先に受信側を起動してください。電源断に備えて送信履歴を保存している場合は、別のスケッチに切り替える前に[履歴の扱い](#電源断に備えた送信時間の保存)を確認してください。
+
+| スケッチ | 動作 | 試せること |
+| --- | --- | --- |
+| [SimpleReceiver](../examples/SimpleReceiver/SimpleReceiver.ino) | 受信 | 最初に起動します。SimpleSenderから受信すると、シリアルモニターに`4D20001  hello`と表示します。 |
+| [SimpleSender](../examples/SimpleSender/SimpleSender.ino) | 送信 | 起動時の待機が終わったら`hello`を送り、以降は1分ごとに送信を試みます。 |
+| [PeriodicSensor](../examples/PeriodicSensor/PeriodicSensor.ino) | 送信 | 入力ピン`A0`につないだセンサーの値を送信直前に読み取ります。送信を試みた後は1分待ちます。 |
+| [MixedTraffic](../examples/MixedTraffic/MixedTraffic.ino) | 送信 | 1分ごとに`status`を送ります。途中でシリアルモニターに`!`を入力すると`alarm`を優先します。 |
+| [SendReceive](../examples/SendReceive/SendReceive.ino) | 送受信 | 1分ごとに`hello`を送り、その合間に受信した文字列をシリアルモニターに表示します。 |
+| [ChannelSelect](../examples/ChannelSelect/ChannelSelect.ino) | 受信 | シリアルモニターに`1`か`2`を入力し、送信側に合わせてCH37とCH38を切り替えます。 |
+| [ReceiveOnly](../examples/ReceiveOnly/ReceiveOnly.ino) | 受信 | パケットの長さと、取得できた場合は電波の強さや信号対雑音比を表示します。本文は表示しません。 |
+| [PayloadLimits](../examples/PayloadLimits/PayloadLimits.ino) | 送信なし | 8バイトの測定値を今何件送れるか確認します。保存済みの使用量を保持します。履歴がないと、最初の1時間は0件と表示される場合があります。 |
+| [CheckSettings](../examples/CheckSettings/CheckSettings.ino) | 無線機を使わない | 5秒ごとに既定の8 dBmと上限を超える14 dBmを比較します。 |
+| [Bench](../examples/Bench/Bench.ino) | 無線機を使わない | 30秒ごとにメモリ上で文字列の送信時間を試算します。 |
+| [SensorLoopback](../examples/SensorLoopback/SensorLoopback.ino) | 無線機を使わない | 測定値を6バイトにまとめ、メモリ上のコピーから23.5 °Cと3810 mVを読み出します。 |
 
 Arduino CLIでコンパイルする場合は、ボードのプラットフォームをインストールしてからライブラリのルートで次のコマンドを実行します。
 
@@ -204,13 +192,14 @@ arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32S3 --library "$PWD" examples/Se
 
 ## パケットを送る
 
-定期送信とエラー処理の例は[SendReceive](../examples/SendReceive/SendReceive.ino)をご覧ください。すべての送信側に[起動時の条件](radio.md#time-and-storage)が適用されます。`send`の呼び出し1回につき送信は最大1回です。結果を確認してから次の処理を決めます。
+定期送信の合間に文字列を受信する例は[SendReceive](../examples/SendReceive/SendReceive.ino)をご覧ください。すべての送信側に[起動時の条件](radio.md#time-and-storage)が適用されます。`send`の呼び出し1回につき送信は最大1回です。結果を確認してから次の処理を決めます。
 
 ```cpp
+// Send all three bytes. A zero in the middle is part of the data.
 const uint8_t data[] = { 0x01, 0x00, 0x02 };
-const auto tx = WioSX1262JP::Radio::send(data, sizeof(data));
+WioSX1262JP::TxResult tx = WioSX1262JP::Radio::send(data, sizeof(data));
 if (tx.state == WioSX1262JP::TxState::sent) {
-  Serial.println("Radio reported TxDone");
+  Serial.println("Sent three bytes. Check delivery on the receiver.");
 }
 ```
 
@@ -260,7 +249,7 @@ NVSには、累積使用量の上限値を通常1秒単位で保存します。�
 
 ## 送信計画を立てる
 
-[プランナー](https://erictakei.github.io/WioSX1262JP/)にデータサイズと送信タイミングを入力すると、待ち時間や1時間の上限を確認できます。定期送信と突発送信を組み合わせた場合も、送信要求ごとに何バイト送れるかを試算できます。休止設定を反映したArduinoのコード例も生成できます。
+[プランナー](https://erictakei.github.io/WioSX1262JP/)にデータサイズと送信タイミングを入力すると、待ち時間や1時間の上限を確認できます。定期送信と突発送信を組み合わせた場合も、送信要求ごとに何バイト送れるかを試算できます。生成した`TrafficPlan.ino`は、初回の待機後にESP32の時計で指定した送信予定を1回だけ再現します。指定回数で終了し、チャネルが使用中でも停止します。送信を試みた時刻を基準に定期送信を続けるには、[SendReceive](../examples/SendReceive/SendReceive.ino)の`millis()`を使った例をご覧ください。
 
 結果の読み方と手元でのビルド方法は[プランナーのガイド](planner.md)をご覧ください。
 

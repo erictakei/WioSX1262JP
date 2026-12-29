@@ -4,6 +4,7 @@
 #include <RadioLib.h>
 #include <cassert>
 #include <cstring>
+#include <string>
 
 using namespace WioSX1262JP;
 constexpr uint32_t minuteMs = 60 * 1000;
@@ -20,21 +21,88 @@ static void expectPayload(const char *text) {
   assert(!memcmp(fake::wire + headerSize, text, strlen(text)));
 }
 
-static unsigned evaluations = 0;
-static const char *readSensorText() {
-  ++evaluations;  // Function calls, not physical sensor conversions.
-  return millis() < guardMs ? "T=18" : "T=19";
+namespace sensor {
+// Arduino String operations used by PeriodicSensor, backed by the host string.
+struct String : std::string {
+  using std::string::operator=;
+  explicit String(uint16_t n) : std::string(std::to_string(n)) {}
+};
+constexpr int A0 = 1;
+unsigned reads = 0;
+uint16_t value = 0;
+uint16_t analogRead(int pin) {
+  assert(pin == A0);
+  ++reads;
+  return value;
+}
+struct {
+  int warnings = 0;
+  void begin(int) {}
+  void println(const char *line) {
+    if (strstr(line, "Check the radio connection")) ++warnings;
+  }
+} Serial;
+#include "../examples/PeriodicSensor/PeriodicSensor.ino"
 }
 
-static void eager() {
-  assert(LoRaJP.setSendIntervalMs(minuteMs));
-  for (uint32_t elapsed = 0; elapsed < minuteMs; elapsed += loopMs) {
-    const bool sent = LoRaJP.sendIfReady(readSensorText());
-    assert(sent == (elapsed == guardMs));
-    advance(loopMs);
-  }
-  assert(evaluations == minuteMs / loopMs && fake::writes == 1);
-  expectPayload("T=19");
+static void failedSensorInit() {
+  fake::fail = 1;  // The radio driver rejects begin().
+  sensor::setup();
+  assert(LoRaJP.timeUntilSendMs(5) == detail::unavailable);
+  fake::fail = 0;
+  const auto attempts = fake::inits;
+  const auto start = fake::us;
+  sensor::loop();
+  sensor::loop();
+  // An error never triggers a sensor read, a negative delay or a radio restart.
+  assert(fake::us == start + 2 * minuteMs * 1000 && fake::inits == attempts);
+  assert(sensor::Serial.warnings == 1);
+  assert(!sensor::reads && !fake::writes && !fake::samples);
+}
+
+static void periodic() {
+  // Run the actual sketch. The fake delay advances the radio clock immediately.
+  sensor::setup();
+  const int64_t start = fake::us;
+  advance(1000);
+  assert(LoRaJP.timeUntilSendMs(5) == int32_t(guardMs - 1000));
+  sensor::loop();
+  assert(fake::us == start + detail::coldGuardUs);
+  assert(LoRaJP.timeUntilSendMs(5) == 0);
+  assert(!sensor::reads && !fake::writes && !fake::samples);
+
+  // The first reading follows only the startup wait. Later attempts each
+  // include the full sketch delay, even when the channel was occupied.
+  constexpr int64_t intervalUs = int64_t(minuteMs) * 1000;
+  sensor::value = 219;
+  const int64_t first = fake::us;
+  sensor::loop();
+  assert(sensor::reads == 1 && fake::writes == 1);
+  assert(fake::us >= first + intervalUs);
+  expectPayload("00219");
+  const int64_t busy = fake::us;
+  fake::rssi = 160;
+  assert(LoRaJP.timeUntilSendMs(5) == 0);  // Only send() checks the channel.
+  sensor::loop();
+  assert(sensor::reads == 2 && fake::writes == 1);
+  assert(fake::us >= busy + intervalUs);
+  fake::rssi = 200;
+  sensor::value = 3012;
+  sensor::loop();
+  assert(sensor::reads == 3 && fake::writes == 2);
+  expectPayload("03012");
+
+  // A possible TX followed by a fault must never trigger another reading.
+  fake::fail = RADIOLIB_SX126X_CMD_SET_TX;
+  sensor::loop();
+  assert(sensor::reads == 4 && fake::writes == 3);
+  const int64_t fault = fake::us;
+  sensor::loop();
+  assert(fake::us == fault + intervalUs && sensor::reads == 4 && fake::writes == 3);
+}
+
+static const char *readSensorText() {
+  return millis() < guardMs ? "T=18" : "T=19";
 }
 
 static void oncePerTick() {
@@ -44,7 +112,7 @@ static void oncePerTick() {
   advance(guardMs);
   assert(fake::writes == 0);
   advance(minuteMs - guardMs);
-  assert(report() == TxState::sent && evaluations == 2 && fake::writes == 1);
+  assert(report() == TxState::sent && fake::writes == 1);
   expectPayload("T=19");
 }
 
@@ -125,9 +193,17 @@ static void door() {
 
 int main(int argc, char **argv) {
   fake::expected.periodMs = 0;
-  assert(argc == 2 && LoRaJP.begin());
-  if (!strcmp(argv[1], "eager")) eager();
-  else if (!strcmp(argv[1], "tick")) oncePerTick();
+  assert(argc == 2);
+  if (!strcmp(argv[1], "init-failure")) {
+    failedSensorInit();
+    return 0;
+  }
+  if (!strcmp(argv[1], "periodic")) {
+    periodic();
+    return 0;
+  }
+  assert(LoRaJP.begin());
+  if (!strcmp(argv[1], "tick")) oncePerTick();
   else if (!strcmp(argv[1], "weather")) weather();
   else if (!strcmp(argv[1], "door")) door();
   else if (!strcmp(argv[1], "blocked")) blocked();

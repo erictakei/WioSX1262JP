@@ -1,47 +1,29 @@
-// Status every minute plus unscheduled alerts. Both use one airtime budget.
-// Check docs/japan-giteki.md and attach the supplied antenna before running.
+// Send "status" every minute. Type ! in Serial Monitor to give "alarm" priority.
 #include <WioSX1262JP.h>
+using WioSX1262JP::TxState;
 
-bool ready = false;
 bool alertPending = false;
+bool firstStatus = true;
+uint32_t lastStatusMs = 0;
 
 void setup() {
   Serial.begin(115200);
   LoRaJP.setNetworkId(1234);
   LoRaJP.setDeviceId(4);
-  // Enable to recover airtime after power loss. Missing history then requires
-  // one quiet hour. The default tracks only RAM and valid deep-sleep history.
-  // LoRaJP.setAirtimePersistence(true);
-  ready = LoRaJP.begin() && LoRaJP.setSendIntervalMs(60 * 1000);
-  if (!ready) Serial.println("Radio or timer init failed");
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  using WioSX1262JP::TxState;
   delay(10);
-  if (!ready) return;
-
-  // A '!' on Serial simulates a sensor alarm. Merge repeated pending alerts.
   if (Serial.available() && Serial.read() == '!') alertPending = true;
-  if (!alertPending) {
-    // Try the first status as soon as allowed, then once per minute.
-    if (LoRaJP.sendIfReady("status")) Serial.println("Status sent");
+  if (alertPending) {
+    if (LoRaJP.send("alarm").state != TxState::wait) alertPending = false;
     return;
   }
 
-  // An alert has priority. It leaves the status timer running.
-  const auto tx = LoRaJP.send("alarm");
-  if (tx.state == TxState::wait) return;  // Keep the event through a quiet period.
-  alertPending = false;  // Drop blocked alerts here. Never retry a possible TX.
-
-  if (tx.state == TxState::fault) {
-    ready = false;
-    Serial.printf("Radio fault %d\n", int(tx.error));
-  } else if (tx.state == TxState::budget) {
-    Serial.println("Packet exceeds remaining hourly airtime");
-  } else if (tx.state == TxState::sent) {
-    Serial.println("TxDone");
-  } else {
-    Serial.println("Skipped this message");
-  }
+  // An alarm never resets the one-minute timer.
+  if (!firstStatus && millis() - lastStatusMs < 60000) return;
+  if (LoRaJP.send("status").state == TxState::wait) return;
+  firstStatus = false;
+  lastStatusMs = millis();
 }

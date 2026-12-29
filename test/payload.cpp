@@ -36,7 +36,6 @@ static void pauses() {
   assert(LoRaJP.begin() && LoRaJP.maxPayloadBytes() == 245);
   limits(245, 0);
   fake::us = detail::coldGuardUs;
-  assert(LoRaJP.setSendIntervalMs(1));
   limits(245, 245);
   const char text[] = "01234567890123456789";
   const auto first = LoRaJP.send(text);
@@ -211,9 +210,10 @@ static void wake() {
 namespace example {
 struct {
   void begin(int) {}
-  void print(const char *) {}
-  void println(const char *) {}
-  void println(int32_t) {}
+  int readings = -1;
+  void println(const char *) { assert(false); }
+  void printf(const char *, int maximum, int available) { assert(maximum == 245 && available == 42); }
+  void printf(const char *, int count) { readings = count; }
 } Serial;
 #include "../examples/PayloadLimits/PayloadLimits.ino"
 }
@@ -224,9 +224,9 @@ static void monitor() {
   assert(flash.load(false, prior) && flash.reserve(detail::seeed::budgetUs - 100000));
   const int commits = fake::commits;
   example::setup();
-  assert(example::ready);
   fake::us = detail::coldGuardUs;
   example::loop();
+  assert(example::Serial.readings == 5);
   limits(245, 42);
   assert(fake::commits == commits && !fake::erases && !fake::samples && !fake::writes);
 }

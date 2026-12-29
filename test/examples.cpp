@@ -31,11 +31,11 @@ namespace duplex {
 }
 
 int main(int argc, char **argv) {
+  using WioSX1262JP::TxState;
   constexpr int64_t minute = 60000000;
   constexpr int64_t cold = WioSX1262JP::detail::coldGuardUs;
-  fake::expected.periodMs = minute / 1000;
+  fake::expected.periodMs = 0;
   if (argc == 2 && !strcmp(argv[1], "mixed")) {
-    fake::expected.periodMs = 0;
     mixed::setup();
     Serial.alert = true;
     mixed::loop();
@@ -61,70 +61,49 @@ int main(int argc, char **argv) {
     mixed::loop();
     assert(fake::writes == 4 && !memcmp(fake::wire + 5, "status", 6));
   } else if (argc == 2 && !strcmp(argv[1], "first-busy")) {
-    // Even a busy first check consumes the first slot. Nothing is queued.
     sender::setup();
     fake::us += cold;
     fake::rssi = 160;
-    assert(!LoRaJP.sendIfReady("busy") && fake::samples && !fake::writes);
-    const int samples = fake::samples;
+    const auto busy = fake::us;
+    sender::loop();
+    assert(fake::samples && !fake::writes && fake::us >= busy + minute);
+    assert(Serial.text.find("Channel busy") != std::string::npos);
     fake::rssi = 200;
-    fake::us += minute;
-    fake::now += 59999;
-    assert(!LoRaJP.sendIfReady("early") && fake::samples == samples && !fake::writes);
-    ++fake::now;
-    assert(LoRaJP.sendIfReady("next") && fake::writes == 1);
-    assert(fake::wireSize == 9 && !memcmp(fake::wire + 5, "next", 4));
-    // A successful attempt starts another full interval, even on the next loop.
-    const int afterSend = fake::samples;
-    assert(!LoRaJP.sendIfReady("duplicate"));
-    assert(fake::samples == afterSend && fake::writes == 1);
+    const auto success = fake::us;
+    sender::loop();
+    assert(fake::writes == 1 && fake::wireSize == 10 && !memcmp(fake::wire + 5, "hello", 5));
+    assert(fake::us >= success + minute);
   } else if (argc == 1) {
-    assert(!LoRaJP.sendIfReady("uninitialized"));
-    assert(!LoRaJP.setSendIntervalMs(60000) && !LoRaJP.sendIfReady("invalid"));
-    fake::now = UINT32_MAX - 500;
+    assert(LoRaJP.send("uninitialized").state == TxState::fault);
     sender::setup();
     const int64_t start = fake::us;
-    // Initialization can succeed before the first send is allowed. Text supplied
-    // during the startup wait must never replace the sketch's first "hello".
-    assert(!LoRaJP.sendIfReady("too early"));
-    assert(!fake::samples && !fake::writes);
-    // Starting the loop does not skip the guard or wait a whole period.
-    fake::us += cold - 10000;
-    for (int n = 0; n < 400 && fake::us < start + cold; ++n) {
+    assert(LoRaJP.send("too early").state == TxState::wait);
+
+    // Startup polling never senses or transmits. There is no extra minute before hello.
+    constexpr int64_t pollUs = 100000;
+    for (int64_t elapsed = 0; elapsed < cold; elapsed += pollUs) {
       sender::loop();
-      assert(!fake::samples && !fake::writes);
+      assert(fake::us == start + elapsed + pollUs && !fake::samples && !fake::writes);
     }
-    assert(fake::us >= start + cold);
     sender::loop();
     assert(fake::writes == 1 && fake::wireSize == 10);
-    assert(fake::us < start + cold + 100000);
+    assert(fake::us >= start + cold + minute && fake::us < start + cold + minute + pollUs);
     assert(fake::wire[0] == 0xa1 && !memcmp(fake::wire + 5, "hello", 5));
     assert(fake::wire[1] == 1 && fake::wire[2] == 0);
     assert(fake::wire[3] == 0xd2 && fake::wire[4] == 4);
-    assert(Serial.text == "TxDone\n");
+    assert(Serial.text == "Sent\n");
 
-    // Drive both clocks separately. No early sensing, even on millis() wrap.
     const int samples = fake::samples;
-    fake::us += minute;
-    fake::now += 59999;
+    const auto busy = fake::us;
+    fake::rssi = 160;
     sender::loop();
-    assert(fake::samples == samples && fake::writes == 1);
-    fake::rssi = 160;  // Busy at exactly -80 dBm.
-    ++fake::now;
-    sender::loop();
-    assert(fake::samples > samples && fake::writes == 1);
-    const int busySamples = fake::samples;
+    assert(fake::samples > samples && fake::writes == 1 && fake::us >= busy + minute);
     fake::rssi = 200;
-    fake::us += minute;
-    fake::now += 59999;
-    sender::loop();
-    assert(fake::samples == busySamples && fake::writes == 1);
-    ++fake::now;
     sender::loop();
     assert(fake::writes == 2);
 
     receiver::setup();
-    assert(!LoRaJP.sendIfReady("receiver"));
+    assert(fake::writes == 2 && fake::listening);
     fake::length = fake::wireSize;
     fake::echo = fake::irq = true;
     fake::flags = RADIOLIB_SX126X_IRQ_RX_DONE;
@@ -156,7 +135,7 @@ int main(int argc, char **argv) {
     partial.setDeviceId(1);
     assert(partial.begin());
     partial.setDeviceId(65536);
-    assert(!partial.begin() && !partial.sendIfReady("invalid"));
+    assert(!partial.begin() && partial.send("invalid").state == TxState::fault);
     partial.setNetworkId(-1);
     partial.setDeviceId(2);
     assert(!partial.begin());
@@ -165,26 +144,26 @@ int main(int argc, char **argv) {
     // Defaults save only the identity. Opting in cannot fill a missing hour.
     assert(!fake::air && fake::saves == 1 && !fake::erases);
     LoRaJP.setAirtimePersistence(true);
-    assert(LoRaJP.begin() && LoRaJP.setSendIntervalMs(60000));
-    assert(!LoRaJP.sendIfReady("no coverage"));
+    assert(LoRaJP.begin());
+    assert(LoRaJP.send("no coverage").state == TxState::wait);
     fake::us += WioSX1262JP::detail::hourUs;
-    assert(LoRaJP.sendIfReady("cover usage"));
+    assert(LoRaJP.send("cover usage").state == TxState::sent);
 
     // Setter alone does not touch flash. Only a valid initialization can clear it.
     assert(fake::air && fake::saves == 1 && !fake::erases);
     LoRaJP.setAirtimePersistence(false);
-    assert(fake::air && !LoRaJP.setSendIntervalMs(0) && fake::air);
+    assert(fake::air && !fake::erases);
     assert(LoRaJP.begin() && !fake::air && fake::erases == 1);
     const int commits = fake::commits;
-    assert(LoRaJP.begin() && LoRaJP.setSendIntervalMs(60000));
-    assert(!LoRaJP.sendIfReady("too early"));
+    assert(LoRaJP.begin());
+    assert(LoRaJP.send("too early").state == TxState::wait);
     fake::us += minute;
-    assert(LoRaJP.sendIfReady("no history writes"));
+    assert(LoRaJP.send("no history writes").state == TxState::sent);
     assert(fake::commits == commits && fake::saves == 1);
     LoRaJP.setAirtimePersistence(true);
-    assert(LoRaJP.begin() && LoRaJP.setSendIntervalMs(60000));
+    assert(LoRaJP.begin());
     fake::us += minute;
-    assert(LoRaJP.sendIfReady("persist again") && fake::air);
+    assert(LoRaJP.send("persist again").state == TxState::sent && fake::air);
     LoRaJP.setNvsWriteIntervalSec(0);
     assert(LoRaJP.begin() && !fake::air && fake::erases == 2);
     LoRaJP.setNvsWriteIntervalSec(-1);
@@ -198,10 +177,14 @@ int main(int argc, char **argv) {
     fake::us += cold;
     duplex::loop();
     assert(fake::writes == 1);
+    fake::length = fake::wireSize;
+    fake::echo = fake::irq = true;
+    fake::flags = RADIOLIB_SX126X_IRQ_RX_DONE;
+    Serial.text.clear();
     fake::us += minute;
     fake::now += 59999;
     duplex::loop();
-    assert(fake::writes == 1);
+    assert(fake::writes == 1 && Serial.text == "hello\n");
     ++fake::now;
     duplex::loop();
     assert(fake::writes == 2);

@@ -4,7 +4,7 @@
 
 Use two kits with their supplied LoRa antennas. **The sender transmits automatically.** Review the [Japanese operating limits](#japanese-operating-limits) and [startup rules](radio.md#time-and-storage) before uploading. Start the [receiver](#receiver) first.
 
-In Arduino IDE, choose **File → Examples → WioSX1262JP** and open one `.ino` sketch on each board.
+In Arduino IDE, choose **File → Examples → WioSX1262JP** and open a sketch for each board. Set Serial Monitor to 115200 baud. [Browse the examples by task](#choose-an-example).
 
 ## Choose IDs for your project
 
@@ -21,7 +21,7 @@ Each number can be 0–65535. Only the pair `(0, 0)` is reserved. Set both IDs b
 
 Open [SimpleSender.ino](../examples/SimpleSender/SimpleSender.ino). Change `"hello"` to your message.
 
-Call **`LoRaJP.begin()`** once for sending and receiving. For periodic reports, add **`LoRaJP.setSendIntervalMs(60 * 1000)`**. The interval is 60 seconds expressed in milliseconds. Call `sendIfReady()` from `loop()`. It tries the first message as soon as the radio permits, then waits a full minute after each attempt, including a busy channel.
+Call `LoRaJP.begin()` once in `setup()`. `LoRaJP.send("hello").state` gives the result of this attempt. During startup it is `wait`, so nothing has gone out yet. The sketch checks again after 100 milliseconds. Once the radio can try, the sketch waits a full minute after each attempt, even if the channel was busy.
 
 | Startup condition | Earliest channel check, subject to available airtime |
 | --- | --- |
@@ -33,91 +33,80 @@ Call **`LoRaJP.begin()`** once for sending and receiving. For periodic reports, 
 A partial RTC snapshot preserves the remaining gap. **If power can fail during use**, [enable NVS recovery](#keep-airtime-history-across-power-loss) before the first initialization on every boot or account for earlier transmissions in your application. The default can only enforce the hourly budget for known history.
 
 ```arduino
-// Try to send hello as soon as allowed, then once a minute.
+// Attach the LoRa antenna. Send "hello" to SimpleReceiver once a minute.
 #include <WioSX1262JP.h>
+using WioSX1262JP::TxState;
 
 void setup() {
   Serial.begin(115200);
-  // Choose one Network ID for your project. Use it on both boards.
+  // Match the receiver's Network ID. Give each board its own Device ID.
   LoRaJP.setNetworkId(1234);
-  // Choose a different Device ID for each board in that project.
   LoRaJP.setDeviceId(1);
-
-  // RAM + RTC loses history on power loss. For NVS recovery enable this
-  // before begin(). Missing history then requires one quiet hour.
-  // LoRaJP.setAirtimePersistence(true);
-  if (!LoRaJP.begin()) {
-    Serial.println("Radio init failed");
-    return;
-  }
-
-  // 60 seconds in milliseconds. The first attempt skips this interval.
-  // After each attempt, even a busy channel, wait a minute before trying again.
-  if (!LoRaJP.setSendIntervalMs(60 * 1000)) Serial.println("Invalid interval");
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // Call sendIfReady() every time loop() runs. "Ready" means it is time to try.
-  // While the timer is running, it returns false immediately and queues nothing.
-  // When ready, it checks the channel and sends this text only if allowed.
-  // A true result confirms local transmission. Delivery is unconfirmed.
-  if (LoRaJP.sendIfReady("hello")) Serial.println("TxDone");
-  delay(10);  // Pause 10 ms between checks. The send interval is set above.
+  TxState result = LoRaJP.send("hello").state;
+  if (result == TxState::sent) Serial.println("Sent");
+  if (result == TxState::busy) Serial.println("Channel busy");
+  // Check again in 0.1 seconds during startup. After each attempt, wait a minute.
+  if (result == TxState::wait) delay(100);
+  else delay(60000);
 }
 ```
 
-The `10` ms delay just yields between checks. During an attempt the call waits for the channel check and any transmission to finish. The [Arduino helpers](api.md#simple-arduino-sketches) need `loop()` to keep running. Radio timing and airtime limits still apply. `TxDone` confirms local transmission only.
+The `using` line lets you write `TxState::sent` for a successful transmission. `Sent` means the sender finished transmitting. Look for `hello` on the receiver to confirm delivery. The `60000` in `delay(60000)` is one minute in milliseconds. The sketch pauses during that time. See [all send results](#sending-a-packet) for errors the short example does not print.
 
 ## Sensor events and mixed traffic
 
-For events alone, call `LoRaJP.begin()` in `setup()` and `LoRaJP.send("alarm")` when needed. For mixed traffic, also set the interval and call `sendIfReady("status")` in `loop()`. An alarm can go out between reports and leaves the report timer unchanged. [MixedTraffic.ino](../examples/MixedTraffic/MixedTraffic.ino) shows both on one radio.
+In [PeriodicSensor.ino](../examples/PeriodicSensor/PeriodicSensor.ino), connect the analog sensor output to input pin `A0`. The sketch sends the raw number that `analogRead(A0)` returns for the sensor voltage. Leading zeros turn 219 into `00219`. This gives the sketch a fixed length of five bytes before it reads the sensor.
 
-Every request checks its own packet length, the previous pause and the same rolling airtime budget. `tx.state` tells you whether the message went out. A busy channel or exhausted budget leaves the decision to try later with your sketch.
+**Check the wait before measuring so the reading stays fresh.** The 5 in `timeUntilSendMs(5)` is the message length in bytes. If the radio returns `3000` during startup, the sketch waits three seconds and checks again. On zero, it samples once. Only `send()` checks whether the channel is clear.
+
+A negative wait is an error. For example, `-30002` means the radio is unavailable. The sketch skips measurement and waits a minute before checking again. If startup failed, check the connections and restart the board.
+
+`value.c_str()` passes the five digits to `send()` as text. If the channel is busy, the sketch drops that reading. It waits a minute after each attempt and takes a fresh reading next time.
+
+[MixedTraffic.ino](../examples/MixedTraffic/MixedTraffic.ino) sends `status` once a minute. Type `!` in Serial Monitor to give `alarm` priority over the next report. An alert leaves the next scheduled status time unchanged. Both use `send()` and share one rolling airtime budget.
 
 ## Receiver
 
-Open [SimpleReceiver.ino](../examples/SimpleReceiver/SimpleReceiver.ino). Serial Monitor shows the sender’s full Station ID in hexadecimal and the message. With the settings above, expect `4D20001  hello`. The receiver sends no reply.
+Open [SimpleReceiver.ino](../examples/SimpleReceiver/SimpleReceiver.ino). Serial Monitor shows the sender’s full Station ID in hexadecimal and the message. Expect `4D20001  hello` from SimpleSender (Device ID 1) or `4D20005  hello` from the README sender (Device ID 5). The receiver sends no reply.
 
 ```arduino
-// Print the sender ID and received text without sending a reply.
+// Read text from SimpleSender. Expect "4D20001  hello" in Serial Monitor at 115200 baud.
 #include <WioSX1262JP.h>
 
 void setup() {
   Serial.begin(115200);
-  // Choose one Network ID for your project. Use it on both boards.
-  LoRaJP.setNetworkId(1234);
-  // Choose a different Device ID for each board in that project.
-  LoRaJP.setDeviceId(2);
-
-  if (!LoRaJP.begin()) Serial.println("Radio init failed");
+  LoRaJP.setNetworkId(1234);  // Same network as the sender.
+  LoRaJP.setDeviceId(2);      // Each board needs its own ID.
+  if (!LoRaJP.begin()) Serial.println("Check the radio connection and restart");
 }
 
 void loop() {
-  // Check for a new text message from this network. No reply is sent.
+  // Read the text only when a new message arrives from our network.
   if (LoRaJP.receive()) {
-    // Print the sender's Network ID and Device ID as one hexadecimal number.
-    Serial.print(LoRaJP.senderId(), HEX);
+    Serial.print(LoRaJP.senderId(), HEX);  // Network and device IDs combined in hexadecimal.
     Serial.print("  ");
     Serial.println(LoRaJP.message());
   }
-  delay(1);
+  delay(1);  // Check again in one millisecond.
 }
 ```
 
-The [five-byte W1 header](radio.md#peer-compatibility) carries one format byte and a 32-bit Station ID. Network ID 1234 (`0x04D2`) and Device ID 1 (`0x0001`) give `0x04D20001`. See [SendReceive.ino](../examples/SendReceive/SendReceive.ino) and the [full API](api.md#station-ids) for binary data, automatic IDs and diagnostics.
+The [five-byte W1 header](radio.md#peer-compatibility) carries one format byte and a 32-bit Station ID. Network ID 1234 (`0x04D2`) and Device ID 1 (`0x0001`) give `0x04D20001`. See the [full API](api.md#station-ids) for binary data, automatic IDs and diagnostics.
 
 ## Choose a channel
 
-Both kits start on **CH37 (923.2 MHz)**. To use another channel, replace the call to `begin()` in **both** sketches with the following block. Keep the ID settings above it.
+Both kits start on CH37 (923.2 MHz). To switch to CH38, insert these lines just before `LoRaJP.begin()` in **both** sketches.
 
 ```arduino
-// CH38 is 923.4 MHz. The default sensing and bandwidth allow CH24–38.
-if (!LoRaJP.setChannel(38) || !LoRaJP.begin()) {
-  Serial.println("Check the channel and radio");
+// Choose the same channel on both boards. CH38 is 923.4 MHz.
+if (!LoRaJP.setChannel(38)) {
+  Serial.println("Invalid channel");
   return;
 }
-Serial.println(LoRaJP.getChannel());       // 38
-Serial.println(LoRaJP.getFrequencyKHz());  // 923400
 ```
 
 After startup, call [`LoRaJP.setChannel(38)`](api.md#manual-channel-selection) alone and check its result. It retunes this board and resumes listening. Coordinate the change with the other peer. Neither a Network ID nor a busy channel makes the library switch automatically.
@@ -138,18 +127,23 @@ For `hello`, 5 application bytes plus 5 header bytes give **41.216 ms** of estim
 
 Software checks alone cannot establish conformity of the assembled device. Review [the hardware checklist](japan-giteki.md#b2b-hardware-and-deployment-checks).
 
-## More examples
+## Choose an example
 
-| Example | What to expect |
-| --- | --- |
-| [PayloadLimits](../examples/PayloadLimits/PayloadLimits.ino) | Inspect the limit and count whole 8-byte records. Preserves saved airtime. Without history the live limit can stay zero for an hour. No transmission. |
-| [ChannelSelect](../examples/ChannelSelect/ChannelSelect.ino) | Use Serial Monitor to change between CH37 and CH38 while listening. No transmission. |
-| [MixedTraffic](../examples/MixedTraffic/MixedTraffic.ino) | Send a status once a minute and handle sensor alerts without waiting for the next minute. |
-| [SendReceive](../examples/SendReceive/SendReceive.ino) | Listen between **automatic transmissions** of `hello` once a minute. Report channel, budget and radio errors. |
-| [CheckSettings](../examples/CheckSettings/CheckSettings.ino) | Compare the default 8 dBm with an invalid 14 dBm setting every five seconds. No settings reach the radio. |
-| [Bench](../examples/Bench/Bench.ino) | A local text frame and airtime estimate every 30 seconds. |
-| [SensorLoopback](../examples/SensorLoopback/SensorLoopback.ino) | Encode a six-byte binary record, check its settings and recover 23.5 °C and 3810 mV in memory. |
-| [ReceiveOnly](../examples/ReceiveOnly/ReceiveOnly.ino) | Listen for raw packets and print length and available signal metrics. No payload is logged and no ACK is sent. |
+Start the receiver before trying a sender. If you store airtime across restarts, [check how the new sketch handles saved history](#keep-airtime-history-across-power-loss) before switching examples.
+
+| Example | Radio use | What to try |
+| --- | --- | --- |
+| [SimpleReceiver](../examples/SimpleReceiver/SimpleReceiver.ino) | Receive | Start here. Look for `4D20001  hello` from SimpleSender in Serial Monitor. |
+| [SimpleSender](../examples/SimpleSender/SimpleSender.ino) | Send | Try `hello` after startup and once a minute after that. |
+| [PeriodicSensor](../examples/PeriodicSensor/PeriodicSensor.ino) | Send | Read an analog sensor on input pin `A0` just before sending. Wait a minute after each attempt. |
+| [MixedTraffic](../examples/MixedTraffic/MixedTraffic.ino) | Send | Send `status` once a minute. Enter `!` in Serial Monitor to request `alarm` at any time. |
+| [SendReceive](../examples/SendReceive/SendReceive.ino) | Send and receive | Send `hello` once a minute and display incoming text in Serial Monitor between attempts. |
+| [ChannelSelect](../examples/ChannelSelect/ChannelSelect.ino) | Receive | Type `1` for CH37 or `2` for CH38 in Serial Monitor. Match the sender’s channel. |
+| [ReceiveOnly](../examples/ReceiveOnly/ReceiveOnly.ino) | Receive | Show packet length and signal quality. Message contents stay hidden. |
+| [PayloadLimits](../examples/PayloadLimits/PayloadLimits.ino) | No transmission | Count how many 8-byte readings fit now. Keeps saved airtime. Without history the count can stay zero for an hour. |
+| [CheckSettings](../examples/CheckSettings/CheckSettings.ino) | No radio | Compare the default 8 dBm with an invalid 14 dBm setting every five seconds. |
+| [Bench](../examples/Bench/Bench.ino) | No radio | Estimate airtime for a text message in memory every 30 seconds. |
+| [SensorLoopback](../examples/SensorLoopback/SensorLoopback.ino) | No radio | Pack two readings into six bytes. Decode the copy to recover 23.5 °C and 3810 mV. |
 
 To compile an example from the library root with Arduino CLI, use the following commands with the board platform installed.
 
@@ -190,13 +184,14 @@ The radio roles are mutually exclusive until restart. The RAM bench uses the cho
 
 ## Sending a packet
 
-Use [SendReceive](../examples/SendReceive/SendReceive.ino) for an example of periodic transmission and error handling. The [startup rules](radio.md#time-and-storage) apply to every sender. Each call to `send` can transmit once. Check the result before scheduling any further work.
+Use [SendReceive](../examples/SendReceive/SendReceive.ino) to keep receiving text between transmissions. The [startup rules](radio.md#time-and-storage) apply to every sender. Each call to `send` can transmit once. Check the result before scheduling any further work.
 
 ```cpp
+// Send all three bytes. A zero in the middle is part of the data.
 const uint8_t data[] = { 0x01, 0x00, 0x02 };
-const auto tx = WioSX1262JP::Radio::send(data, sizeof(data));
+WioSX1262JP::TxResult tx = WioSX1262JP::Radio::send(data, sizeof(data));
 if (tx.state == WioSX1262JP::TxState::sent) {
-  Serial.println("Radio reported TxDone");
+  Serial.println("Sent three bytes. Check delivery on the receiver.");
 }
 ```
 
@@ -240,7 +235,7 @@ The [radio notes](radio.md) specify wire compatibility, fault codes, nonvolatile
 
 ## Plan a deployment
 
-Enter your packet sizes and timing in the [planner](https://erictakei.github.io/WioSX1262JP/) to check for delays and hourly limits. Combine periodic and event-driven messages, check the byte limit at each request and generate an Arduino example with the chosen pause setting. The [planner guide](planner.md) explains the results and how to build a local copy.
+Enter your packet sizes and timing in the [planner](https://erictakei.github.io/WioSX1262JP/) to check for delays and hourly limits. Combine periodic and event-driven messages, check the byte limit at each request and generate an Arduino example with the chosen pause setting. The generated `TrafficPlan.ino` uses the ESP32 clock to replay the requested times once after startup. It stops at the requested count or on a busy channel. For ongoing reports timed from the start of each attempt, see the `millis()` timer in [SendReceive](../examples/SendReceive/SendReceive.ino). The [planner guide](planner.md) explains the results and how to build a local copy.
 
 ## Optional offline settings check
 

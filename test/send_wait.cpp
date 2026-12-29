@@ -82,12 +82,11 @@ static void changed() {
   fake::expected.periodMs = 0;
   assert(LoRaJP.begin());
   fake::us = detail::coldGuardUs;
-  assert(LoRaJP.setSendIntervalMs(minuteMs));
   assert(LoRaJP.timeUntilSendMs(12) == 0);
   // A short alert finishes during conversion. The next request must wait.
   fake::us += 100000;
   fake::duringTx = [] { assert(Radio::timeUntilSendMs(12) == -30001); };
-  assert(LoRaJP.sendIfReady("door"));
+  assert(LoRaJP.send("door").state == TxState::sent);
   const auto end = fake::us;
   fake::us = detail::coldGuardUs + conversionMs * usPerMs;
   assert(fake::us >= end);
@@ -98,9 +97,9 @@ static void changed() {
   assert(deferred.state == TxState::wait && !deferred.attempted && fake::writes == 1);
   assert(wait == (end + deferred.report.minPauseUs - fake::us + usPerMs - 1) / usPerMs);
   fake::us = end + deferred.report.minPauseUs;
-  // The direct query ignores the sketch timer and does not consume its slot.
+  // The alarm pause has ended. Checking the updated length cannot send it.
   assert(LoRaJP.timeUntilSendMs(strlen(updated)) == 0);
-  assert(!LoRaJP.sendIfReady(updated) && fake::writes == 1);
+  assert(fake::writes == 1);
   fake::rssi = 160;
   const auto busy = LoRaJP.send(updated);
   assert(busy.state == TxState::busy && !busy.attempted && fake::writes == 1);
