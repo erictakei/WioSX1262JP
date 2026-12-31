@@ -63,6 +63,13 @@ The default settings lose airtime history on power loss and clear saved airtime 
 
 ## Seeed Studio hardware
 
+<p align="center">
+  <img src="images/wio-sx1262.jpg" width="45%" alt="XIAO ESP32S3 and Wio-SX1262 with both antennas connected">
+  <img src="images/lora-antenna-860-930M-A-03.jpg" width="49%" alt="Close-up of the narrow LoRa antenna marked 860-930M A-03">
+</p>
+
+The narrow antenna marked `860-930M A-03` connects to the Wio-SX1262 for LoRa.
+
 | Hardware | Store | Official Wiki |
 | --- | --- | --- |
 | **XIAO ESP32S3 + Wio-SX1262 board-to-board (B2B) kit** supported by this library | [Buy the kit](https://www.seeedstudio.com/Wio-SX1262-with-XIAO-ESP32S3-p-5982.html) | [English](https://wiki.seeedstudio.com/wio_sx1262_with_xiao_esp32s3_kit/) · [Japanese](https://wiki.seeedstudio.com/ja/wio_sx1262_with_xiao_esp32s3_kit/) |

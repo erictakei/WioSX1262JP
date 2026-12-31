@@ -63,6 +63,13 @@ void loop() {
 
 ## Seeed Studioのハードウェア
 
+<p align="center">
+  <img src="images/wio-sx1262.jpg" width="45%" alt="2本のアンテナを接続したXIAO ESP32S3とWio-SX1262">
+  <img src="images/lora-antenna-860-930M-A-03.jpg" width="49%" alt="「860-930M A-03」と印字された細いLoRaアンテナの拡大写真">
+</p>
+
+LoRa用のアンテナは「860-930M A-03」と印字された細い方です。Wio-SX1262に接続してください。
+
 | ハードウェア | 販売ページ | 公式Wiki |
 | --- | --- | --- |
 | **XIAO ESP32S3 + Wio-SX1262キット**（基板間コネクターで接続するBoard-to-Board（B2B）版に対応） | [キット](https://www.seeedstudio.com/Wio-SX1262-with-XIAO-ESP32S3-p-5982.html) | [英語](https://wiki.seeedstudio.com/wio_sx1262_with_xiao_esp32s3_kit/)・[日本語](https://wiki.seeedstudio.com/ja/wio_sx1262_with_xiao_esp32s3_kit/) |

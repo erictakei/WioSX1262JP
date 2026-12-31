@@ -99,6 +99,9 @@ for path in map(Path, ("README.md", "docs/getting-started.md", "docs/japan-gitek
             # GitHub underlines H1 and H2. Keep a single divider after the plain subtitle.
             assert re.match(r"^### WioSX1262JP\n+[^#\n][^\n]*\n\n---\n\n", text)
             assert "WioSX1262JP/archive/refs/heads/main.zip" in text
+            # HTML image sources are outside the Markdown link check below.
+            for photo in ("images/wio-sx1262.jpg", "images/lora-antenna-860-930M-A-03.jpg"):
+                assert f'src="{photo}"' in text and Path(photo).is_file(), photo
         assert link in text.split("\n## ", 1)[0], path
     assert re.findall(r"\]\((https://[^)]+)\)", en) == re.findall(r"\]\((https://[^)]+)\)", ja)
     if path.name == "README.md":
