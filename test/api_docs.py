@@ -96,8 +96,11 @@ for path in map(Path, ("README.md", "docs/getting-started.md", "docs/japan-gitek
     en, ja = (file.read_text(encoding="utf-8") for file in (path, localized))
     for text, link in ((en, f"[日本語]({localized.name})"), (ja, f"[English]({path.name})")):
         if path.name == "README.md":
+            notice, _, body = text.partition("\n\n")
+            assert notice.startswith("> [!WARNING]\n> ")
+            assert ("Please do not use" if text == en else "ご利用はお控えください") in notice
             # GitHub underlines H1 and H2. Keep a single divider after the plain subtitle.
-            assert re.match(r"^### WioSX1262JP\n+[^#\n][^\n]*\n\n---\n\n", text)
+            assert re.match(r"^### WioSX1262JP\n+[^#\n][^\n]*\n\n---\n\n", body)
             assert "WioSX1262JP/archive/refs/heads/main.zip" in text
             # HTML image sources are outside the Markdown link check below.
             for photo in ("images/wio-sx1262.jpg", "images/lora-antenna-860-930M-A-03.jpg"):

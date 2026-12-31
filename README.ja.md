@@ -1,3 +1,6 @@
+> [!WARNING]
+> WioSX1262JPはまだ開発中です。ご利用はお控えください。
+
 ### WioSX1262JP
 日本でWio-SX1262を使うためのArduino向けLoRaライブラリ
 

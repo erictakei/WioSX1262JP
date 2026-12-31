@@ -1,3 +1,6 @@
+> [!WARNING]
+> WioSX1262JP is still under development. Please do not use it yet.
+
 ### WioSX1262JP
 Arduino LoRa for Wio-SX1262 in Japan
 
